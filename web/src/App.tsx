@@ -26,7 +26,8 @@ import {
   RotateCcw,
   Zap,
   FileText,
-  Grid
+  Grid,
+  UserCheck
 } from 'lucide-react';
 import { gasApi, getGasDirectUrl, setGasDirectUrl } from './services/gasApi';
 import DeclaracaoFaltasView from './components/DeclaracaoFaltasView';
@@ -1547,6 +1548,24 @@ export default function App() {
                 )}
               </div>
             )}
+          </div>
+
+          {/* ==============================================================
+              ABA PRINCIPAL 4: CHAMADA INA (LINK EXTERNO)
+          ============================================================== */}
+          <div className="rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 transition overflow-hidden">
+            <a
+              href="https://chamada-sand-psi.vercel.app/"
+              target="_blank"
+              rel="noreferrer"
+              className="w-full flex items-center justify-between px-3.5 py-3 text-sm font-bold text-slate-200 hover:bg-slate-800 transition cursor-pointer"
+            >
+              <span className="flex items-center gap-2.5">
+                <UserCheck className="w-4 h-4" />
+                Chamada INA
+              </span>
+              <ExternalLink className="w-4 h-4 text-slate-400" />
+            </a>
           </div>
         </nav>
 
