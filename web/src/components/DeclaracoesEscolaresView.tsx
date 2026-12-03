@@ -679,42 +679,28 @@ export const DeclaracoesEscolaresView: React.FC<DeclaracoesEscolaresViewProps> =
   }
 
   return (
-    <div className="space-y-6 print:space-y-0">
+    <div className="space-y-4 print:space-y-0">
       {/* PAINEL DE CONTROLE E CONFIGURAÇÃO (OCULTO NA IMPRESSÃO) */}
-      <div className="no-print space-y-5">
+      <div className="no-print space-y-4">
         {/* Cabeçalho do Tipo de Declaração */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-xs font-bold">
-              <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-              {tipoDeclaracao === 'matricula' && 'Modelo 1 • Declaração de Matrícula e Frequência'}
-              {tipoDeclaracao === 'transferencia' &&
-                'Modelo 2 • Declaração de Solicitação de Transferência'}
-              {tipoDeclaracao === 'conclusao' &&
-                'Modelo 3 • Declaração de Conclusão (Individual ou Lote por Turma)'}
-            </div>
-            <h2 className="text-xl font-extrabold text-slate-900">
-              {tipoDeclaracao === 'matricula' &&
-                'Emissão de Declaração de Matrícula (Com Ano/Turma e Horário)'}
-              {tipoDeclaracao === 'transferencia' &&
-                'Emissão de Declaração de Solicitação de Transferência'}
-              {tipoDeclaracao === 'conclusao' &&
-                'Emissão de Declaração de Conclusão do Ensino Fundamental'}
+        <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-extrabold text-slate-900">
+              {tipoDeclaracao === 'matricula' && 'Declaração de Matrícula'}
+              {tipoDeclaracao === 'transferencia' && 'Solicitação de Transferência'}
+              {tipoDeclaracao === 'conclusao' && 'Declaração de Conclusão'}
             </h2>
-            <p className="text-xs text-slate-600">
-              {tipoDeclaracao === 'matricula' &&
-                'Preenche automaticamente Nome, RA, Nascimento, Ano/Turma e Horário (Manhã 07:00 às 11:40 | Tarde 13:00 às 17:40), sem o trecho de faltas.'}
-              {tipoDeclaracao === 'transferencia' &&
-                'Declaração oficial de solicitação de transferência com texto de entrega de histórico e observação 100% editáveis.'}
-              {tipoDeclaracao === 'conclusao' &&
-                'Permite emitir para um aluno específico ou gerar em lote para todos os alunos ativos de uma turma de uma só vez.'}
+            <p className="text-xs text-slate-500">
+              {tipoDeclaracao === 'matricula' && 'Com ano/turma e horário escolar'}
+              {tipoDeclaracao === 'transferencia' && 'Com prazo de histórico e observação editável'}
+              {tipoDeclaracao === 'conclusao' && 'Emissão individual ou em lote por turma'}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <label className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold transition cursor-pointer">
-              <ImageIcon className="w-4 h-4 text-indigo-600" />
-              Alterar Papel Timbrado
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer">
+              <ImageIcon className="w-3.5 h-3.5 text-slate-600" />
+              Timbrado
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
@@ -727,43 +713,43 @@ export const DeclaracoesEscolaresView: React.FC<DeclaracoesEscolaresViewProps> =
               <button
                 type="button"
                 onClick={handleRestaurarTimbradoOriginal}
-                className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer"
-                title="Voltar ao papel timbrado original da Educação de Cotia"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+                title="Restaurar timbrado original"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Timbrado Padrão
+                Padrão
               </button>
             )}
 
             <button
               type="button"
               onClick={() => setMostrarConfigEscola(!mostrarConfigEscola)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition"
             >
-              <Settings2 className="w-4 h-4 text-slate-600" />
-              Configurar Cabeçalho da Escola
+              <Settings2 className="w-3.5 h-3.5 text-slate-600" />
+              Dados da Escola
             </button>
 
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold shadow-sm transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-3.5 h-3.5" />
               {tipoDeclaracao === 'conclusao' && modoConclusao === 'LOTE_TURMA'
-                ? `Imprimir Lote Selecionado (${alunosSelecionadosNoLote.length})`
-                : 'Imprimir / Salvar PDF (A4)'}
+                ? `Imprimir Lote (${alunosSelecionadosNoLote.length})`
+                : 'Imprimir A4'}
             </button>
           </div>
         </div>
 
         {/* Painel Expansível: Configurar Dados da Escola no Cabeçalho */}
         {mostrarConfigEscola && (
-          <div className="bg-slate-50 rounded-2xl border border-slate-200 p-5 space-y-4">
+          <div className="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-                <School className="w-4 h-4 text-amber-600" />
-                Dados Configuráveis da Unidade Escolar no Papel Timbrado
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                <School className="w-3.5 h-3.5 text-amber-600" />
+                Dados da Unidade Escolar
               </h3>
               <button
                 type="button"
@@ -771,7 +757,7 @@ export const DeclaracoesEscolaresView: React.FC<DeclaracoesEscolaresViewProps> =
                 className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Restaurar Padrão EM Jardim Panorama
+                Restaurar Padrão
               </button>
             </div>
 
@@ -884,41 +870,39 @@ export const DeclaracoesEscolaresView: React.FC<DeclaracoesEscolaresViewProps> =
           </div>
         )}
 
-        {/* Se for Declaração de Conclusão: Seletor de Modo (Aluno Específico vs Lote da Turma) */}
+        {/* Se for Declaração de Conclusão: Seletor de Modo */}
         {tipoDeclaracao === 'conclusao' && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <GraduationCap className="w-5 h-5 text-amber-600" />
-              <span className="text-sm font-bold text-slate-900">
-                Modo de Emissão da Declaração de Conclusão:
-              </span>
+              <GraduationCap className="w-4 h-4 text-amber-600" />
+              <span className="text-xs font-bold text-slate-900">Modo de Emissão:</span>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setModoConclusao('INDIVIDUAL')}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                   modoConclusao === 'INDIVIDUAL'
-                    ? 'bg-amber-600 text-white shadow-xs'
+                    ? 'bg-amber-600 text-white'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
-                <UserCheck className="w-4 h-4" />
-                Aluno Específico (Individual)
+                <UserCheck className="w-3.5 h-3.5" />
+                Individual
               </button>
 
               <button
                 type="button"
                 onClick={() => setModoConclusao('LOTE_TURMA')}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                   modoConclusao === 'LOTE_TURMA'
-                    ? 'bg-indigo-600 text-white shadow-xs'
+                    ? 'bg-indigo-600 text-white'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
-                <Users className="w-4 h-4" />
-                Emitir em Lote por Turma (Todos os Alunos Ativos)
+                <Users className="w-3.5 h-3.5" />
+                Lote por Turma
               </button>
             </div>
           </div>
@@ -1149,11 +1133,10 @@ export const DeclaracoesEscolaresView: React.FC<DeclaracoesEscolaresViewProps> =
           </div>
         ) : (
           /* MODO INDIVIDUAL (MATRÍCULA, TRANSFERÊNCIA OU CONCLUSÃO DE 1 ALUNO) */
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-xs">
-            {/* Barra de Busca Automática de Aluno */}
+          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
             <div className="relative">
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Buscar Aluno Cadastrado (Preenche Nome, RA, Nascimento, Turma e Horário):
+                Buscar Aluno
               </label>
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />

@@ -51,7 +51,8 @@ import {
   extrairRelatorioSedDeArquivoPdf,
   normalizarNomeAluno,
   obterNomeTurmaDaPlanilha,
-  obterRotuloSituacao
+  obterRotuloSituacao,
+  separarNomeERaEmbutido
 } from '../services/sedExtractor';
 import {
   ComparacaoTurmaPiloto,
@@ -642,18 +643,24 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
             planilhaId: comp.turmaPiloto.planilhaId,
             nomeAba: comp.turmaPiloto.nomeAba,
             turmaExibicao: comp.nomeExibicao,
-            mudancas: selecionadas.map((m) => ({
-              linhaPlanilha: m.linhaPlanilha,
-              nr: m.nr,
-              nome: m.nome,
-              rm: m.rmGravar,
-              situacao: m.situacaoGravar,
-              dataMovimentacao: m.dataMovGravar,
-              dataNascimento: m.dataNascimentoGravar,
-              ra: m.raGravar,
-              direitoImagem: m.direitoImagemGravar,
-              observacoes: m.observacoesGravar
-            }))
+            mudancas: selecionadas.map((m) => {
+              const limpo = separarNomeERaEmbutido({
+                nomeBruto: m.nome,
+                raBruto: m.raGravar
+              });
+              return {
+                linhaPlanilha: m.linhaPlanilha,
+                nr: m.nr,
+                nome: limpo.nome || m.nome,
+                rm: m.rmGravar,
+                situacao: m.situacaoGravar,
+                dataMovimentacao: m.dataMovGravar,
+                dataNascimento: m.dataNascimentoGravar || limpo.dataNascimento,
+                ra: m.raGravar || limpo.raFormatado,
+                direitoImagem: m.direitoImagemGravar,
+                observacoes: m.observacoesGravar
+              };
+            })
           }
         ]
       });
@@ -687,18 +694,24 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
         turmaExibicao: c.nomeExibicao,
         mudancas: c.mudancas
           .filter((m) => m.selecionada)
-          .map((m) => ({
-            linhaPlanilha: m.linhaPlanilha,
-            nr: m.nr,
-            nome: m.nome,
-            rm: m.rmGravar,
-            situacao: m.situacaoGravar,
-            dataMovimentacao: m.dataMovGravar,
-            dataNascimento: m.dataNascimentoGravar,
-            ra: m.raGravar,
-            direitoImagem: m.direitoImagemGravar,
-            observacoes: m.observacoesGravar
-          }))
+          .map((m) => {
+            const limpo = separarNomeERaEmbutido({
+              nomeBruto: m.nome,
+              raBruto: m.raGravar
+            });
+            return {
+              linhaPlanilha: m.linhaPlanilha,
+              nr: m.nr,
+              nome: limpo.nome || m.nome,
+              rm: m.rmGravar,
+              situacao: m.situacaoGravar,
+              dataMovimentacao: m.dataMovGravar,
+              dataNascimento: m.dataNascimentoGravar || limpo.dataNascimento,
+              ra: m.raGravar || limpo.raFormatado,
+              direitoImagem: m.direitoImagemGravar,
+              observacoes: m.observacoesGravar
+            };
+          })
       }));
 
     if (!lotes.length) {
@@ -967,73 +980,73 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
   }, [turmasPiloto, turmaSelecionadaConsulta]);
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-4 pb-10">
       {/* Barra de Sub-Abas do Módulo Lista Piloto */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="bg-white rounded-xl border border-slate-200 p-1.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1">
           <button
             onClick={() => setSubTab('conferencia')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
               currentSubTab === 'conferencia'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-100'
+                ? 'bg-indigo-600 text-white shadow-2xs'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
-            <ClipboardCheck className="w-4 h-4" />
-            Conferência SED × Listas Piloto
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            Conferência SED
             {resumo.salasComAlteracao.length > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold">
-                {resumo.salasComAlteracao.length} c/ mudança
+              <span className="px-1.5 py-0.2 rounded-full bg-amber-400 text-slate-950 text-[10px] font-bold">
+                {resumo.salasComAlteracao.length}
               </span>
             )}
           </button>
 
           <button
             onClick={() => setSubTab('procurarAluno')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
               currentSubTab === 'procurarAluno'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-100'
+                ? 'bg-indigo-600 text-white shadow-2xs'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
-            <UserSearch className="w-4 h-4" />
-            Procurar e Editar Aluno
+            <UserSearch className="w-3.5 h-3.5" />
+            Buscar Aluno
           </button>
 
           <button
             onClick={() => setSubTab('turmas')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
               currentSubTab === 'turmas'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-100'
+                ? 'bg-indigo-600 text-white shadow-2xs'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
-            <Users className="w-4 h-4" />
-            Turmas & Planilhas no Drive ({turmasPiloto.length})
+            <Users className="w-3.5 h-3.5" />
+            Turmas ({turmasPiloto.length})
           </button>
 
           <button
             onClick={() => setSubTab('quadroEscolar')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
               currentSubTab === 'quadroEscolar'
-                ? 'bg-[#1b365d] text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-100'
+                ? 'bg-[#1b365d] text-white shadow-2xs'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
-            <Grid className="w-4 h-4" />
-            QE - Quadro Escolar
+            <Grid className="w-3.5 h-3.5" />
+            Quadro Escolar
           </button>
 
           <button
             onClick={() => setSubTab('config')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
               currentSubTab === 'config'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-100'
+                ? 'bg-indigo-600 text-white shadow-2xs'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
-            <Settings className="w-4 h-4" />
-            Pasta, Peruas & Configurações
+            <Settings className="w-3.5 h-3.5" />
+            Configurações
           </button>
         </div>
 
@@ -1041,24 +1054,24 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
           <button
             onClick={salvarTodasAsSalasPendentesNoSheets}
             disabled={salvandoTodas}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition disabled:opacity-50"
           >
             {salvandoTodas ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <Save className="w-3.5 h-3.5" />
             )}
-            Aplicar Todas as Mudanças no Drive ({resumo.totalSelecionadasParaGravar})
+            Aplicar Todas ({resumo.totalSelecionadasParaGravar})
           </button>
         )}
       </div>
 
       {/* Mensagem de sucesso após gravação */}
       {mensagemSucesso && (
-        <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-4 flex items-center justify-between text-emerald-900 shadow-sm">
-          <div className="flex items-center gap-3">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-            <span className="text-sm font-semibold">{mensagemSucesso}</span>
+        <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-emerald-900">
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span className="text-xs font-semibold">{mensagemSucesso}</span>
           </div>
           <button
             onClick={() => setMensagemSucesso('')}
@@ -1074,33 +1087,28 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
       ==================================================================== */}
       {currentSubTab === 'conferencia' && (
         <>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Card 1: Pasta das Listas Piloto no Google Drive */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between space-y-4">
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 font-bold">
+            <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between space-y-3">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-6 h-6 rounded-md bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 text-xs font-bold">
                       1
-                    </div>
-                    <div>
-                      <h2 className="text-base font-bold text-slate-900">
-                        Pasta das Listas Piloto (Google Drive)
-                      </h2>
-                      <p className="text-xs text-slate-500">
-                        O nome de cada turma é lido diretamente do nome da planilha no Drive
-                      </p>
-                    </div>
+                    </span>
+                    <h2 className="text-sm font-bold text-slate-900">
+                      Pasta das Listas Piloto (Drive)
+                    </h2>
                   </div>
                   {pastaUrl && (
                     <a
                       href={pastaUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-800 bg-indigo-50 px-2.5 py-1.5 rounded-lg"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800 bg-indigo-50 px-2.5 py-1 rounded-lg"
                     >
                       <FolderOpen className="w-3.5 h-3.5" />
-                      Abrir Pasta
+                      Drive
                       <ExternalLink className="w-3 h-3" />
                     </a>
                   )}
@@ -1111,49 +1119,45 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                     type="text"
                     value={pastaInput}
                     onChange={(e) => setPastaInput(e.target.value)}
-                    placeholder="Cole aqui o link ou ID da pasta das Listas Piloto no Google Drive..."
-                    className="flex-1 px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/20 outline-none"
+                    placeholder="Link ou ID da pasta no Google Drive..."
+                    className="flex-1 px-3 py-2 text-xs rounded-lg border border-slate-300 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/20 outline-none"
                   />
                   <button
                     onClick={() => carregarListasPilotoDoDrive(true)}
                     disabled={carregandoPiloto}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition cursor-pointer disabled:opacity-50 shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition disabled:opacity-50 shrink-0"
                   >
                     {carregandoPiloto ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <RefreshCw className="w-4 h-4" />
+                      <RefreshCw className="w-3.5 h-3.5" />
                     )}
-                    {turmasPiloto.length > 0 ? 'Sincronizar' : 'Conectar Pasta'}
+                    {turmasPiloto.length > 0 ? 'Sincronizar' : 'Conectar'}
                   </button>
                 </div>
 
                 {erroPiloto && (
-                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
+                  <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{erroPiloto}</span>
                   </div>
                 )}
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                 {turmasPiloto.length > 0 ? (
-                  <div className="flex items-center gap-2 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>
-                      <strong>{turmasPiloto.length}</strong> planilha(s) carregada(s) (
-                      {turmasPiloto.reduce((acc, t) => acc + t.totalAlunos, 0)} registros)
-                    </span>
-                  </div>
-                ) : (
-                  <span className="text-xs text-slate-500">
-                    Cole o link da pasta do Drive e clique em Conectar Pasta.
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                    <strong>{turmasPiloto.length}</strong> planilhas •{' '}
+                    {turmasPiloto.reduce((acc, t) => acc + t.totalAlunos, 0)} alunos
                   </span>
+                ) : (
+                  <span className="text-xs text-slate-400">Nenhuma pasta conectada</span>
                 )}
 
-                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-indigo-700 bg-slate-100 hover:bg-indigo-50 px-3 py-1.5 rounded-lg cursor-pointer transition">
+                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-indigo-700 bg-slate-100 hover:bg-indigo-50 px-2.5 py-1 rounded-lg cursor-pointer transition">
                   <FileText className="w-3.5 h-3.5" />
-                  Testar com PDF Local
+                  PDF Local
                   <input
                     type="file"
                     accept=".pdf"
@@ -1166,60 +1170,53 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
             </div>
 
             {/* Card 2: Upload do Relatório PDF da SED (Alunos por Classe) */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between space-y-4">
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700 font-bold">
+            <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between space-y-3">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-6 h-6 rounded-md bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700 text-xs font-bold">
                       2
-                    </div>
-                    <div>
-                      <h2 className="text-base font-bold text-slate-900">
-                        Relatório da SED — Alunos por Classe (.PDF)
-                      </h2>
-                      <p className="text-xs text-slate-500">
-                        Envie o PDF único gerado pelo sistema SED com todas as turmas
-                      </p>
-                    </div>
+                    </span>
+                    <h2 className="text-sm font-bold text-slate-900">
+                      Relatório SED — Alunos por Classe
+                    </h2>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium text-slate-600">Data Chegada (MS):</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] font-medium text-slate-500">Chegada (MS):</span>
                     <input
                       type="text"
                       value={dataChegadaPadrao}
                       onChange={(e) => aplicarDataChegadaATodosNovos(e.target.value)}
                       placeholder="DD/MM"
-                      className="w-20 px-2.5 py-1 text-xs font-bold text-center rounded-lg border border-slate-300 focus:border-indigo-600 outline-none"
-                      title="Data padrão sugerida para alunos novos que chegarem ativos (formato DD/MM)"
+                      className="w-16 px-2 py-1 text-xs font-bold text-center rounded-md border border-slate-300 focus:border-indigo-600 outline-none"
+                      title="Data padrão para alunos novos ativos (DD/MM)"
                     />
                   </div>
                 </div>
 
-                <label className="flex items-center justify-between gap-4 p-4 rounded-xl border-2 border-dashed border-indigo-200 hover:border-indigo-500 bg-indigo-50/40 hover:bg-indigo-50/80 transition cursor-pointer">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                <label className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg border border-dashed border-indigo-300 hover:border-indigo-500 bg-indigo-50/30 hover:bg-indigo-50/70 transition cursor-pointer">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
                       {carregandoSed ? (
-                        <Loader2 className="w-5 h-5 animate-spin" />
+                        <Loader2 className="w-4 h-4 animate-spin" />
                       ) : (
-                        <Upload className="w-5 h-5" />
+                        <Upload className="w-4 h-4" />
                       )}
                     </div>
-                    <div>
-                      <div className="text-sm font-bold text-slate-900">
-                        {arquivoSedNome
-                          ? `Arquivo carregado: ${arquivoSedNome}`
-                          : 'Clique para selecionar o PDF "Alunos_por_Classe.pdf" da SED'}
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-900 truncate">
+                        {arquivoSedNome || 'Selecionar PDF "Alunos por Classe" (SED)'}
                       </div>
-                      <div className="text-xs text-slate-500">
+                      <div className="text-[11px] text-slate-500 truncate">
                         {turmasSed.length > 0
-                          ? `${turmasSed.length} turmas extraídas • Emitido em ${dataRelatorioSed || 'data não informada'}`
-                          : 'Leitura instantânea de todas as turmas e movimentações (BXTR, TRAN, NCOM, REMA, CEDE, ABAN)'}
+                          ? `${turmasSed.length} turmas • ${dataRelatorioSed || 'Sem data'}`
+                          : 'Compara automaticamente chegadas e movimentações'}
                       </div>
                     </div>
                   </div>
-                  <span className="px-3 py-1.5 rounded-lg bg-white border border-indigo-200 text-indigo-700 text-xs font-bold shrink-0">
-                    Escolher PDF
+                  <span className="px-2.5 py-1 rounded-md bg-white border border-indigo-200 text-indigo-700 text-xs font-semibold shrink-0">
+                    Selecionar
                   </span>
                   <input
                     type="file"
@@ -1230,28 +1227,26 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                 </label>
 
                 {erroSed && (
-                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
+                  <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{erroSed}</span>
                   </div>
                 )}
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+              <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
                 {turmasSed.length > 0 ? (
-                  <div className="flex items-center gap-2 font-medium text-indigo-900">
-                    <ClipboardCheck className="w-4 h-4 text-indigo-600" />
-                    <span>
+                  <span className="flex items-center gap-1.5 font-medium text-indigo-900 truncate">
+                    <ClipboardCheck className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                    <span className="truncate">
                       {escolaSed ? `${escolaSed} • ` : ''}
-                      <strong>{turmasSed.length}</strong> turmas e{' '}
+                      <strong>{turmasSed.length}</strong> turmas •{' '}
                       <strong>{turmasSed.reduce((acc, t) => acc + t.alunos.length, 0)}</strong>{' '}
-                      matrículas lidas do SED
+                      matrículas
                     </span>
-                  </div>
-                ) : (
-                  <span>
-                    Aguardando upload do relatório PDF da SED para comparar com as Listas Piloto.
                   </span>
+                ) : (
+                  <span className="text-slate-400">Nenhum PDF carregado</span>
                 )}
               </div>
             </div>
@@ -1261,98 +1256,80 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
           {comparacoes.length > 0 && (
             <>
               {/* 4 Cards Executivos de Resumo */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div
                   onClick={() => setFiltroStatusSala('OK_SEM_ALTERACAO')}
-                  className={`rounded-2xl p-4 border transition cursor-pointer ${
+                  className={`rounded-xl p-3.5 border transition cursor-pointer ${
                     filtroStatusSala === 'OK_SEM_ALTERACAO'
-                      ? 'bg-emerald-50 border-emerald-400 ring-2 ring-emerald-500/20'
+                      ? 'bg-emerald-50 border-emerald-400'
                       : 'bg-white border-slate-200 hover:border-emerald-300'
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-                      Salas 100% OK
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-emerald-700">
+                      Salas em Dia
                     </span>
-                    <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                   </div>
-                  <div className="mt-2 text-3xl font-extrabold text-emerald-700">
+                  <div className="mt-1 text-2xl font-extrabold text-emerald-700">
                     {resumo.salasOk.length}
                   </div>
-                  <p className="mt-1 text-xs text-slate-600">
-                    Salas sem nenhuma alteração ou pendência
-                  </p>
                 </div>
 
                 <div
                   onClick={() => setFiltroStatusSala('COM_ALTERACOES')}
-                  className={`rounded-2xl p-4 border transition cursor-pointer ${
+                  className={`rounded-xl p-3.5 border transition cursor-pointer ${
                     filtroStatusSala === 'COM_ALTERACOES'
-                      ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-500/20'
+                      ? 'bg-amber-50 border-amber-400'
                       : 'bg-white border-slate-200 hover:border-amber-300'
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase tracking-wider text-amber-700">
-                      Salas com Mudanças
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-amber-700">
+                      Com Mudanças
                     </span>
-                    <AlertCircle className="w-5 h-5 text-amber-600" />
+                    <AlertCircle className="w-4 h-4 text-amber-600" />
                   </div>
-                  <div className="mt-2 text-3xl font-extrabold text-amber-700">
+                  <div className="mt-1 text-2xl font-extrabold text-amber-700">
                     {resumo.salasComAlteracao.length}
                   </div>
-                  <p className="mt-1 text-xs text-slate-600">
-                    Salas que possuem aluno novo ou movimentação
-                  </p>
                 </div>
 
-                <div className="bg-white rounded-2xl p-4 border border-slate-200">
+                <div className="bg-white rounded-xl p-3.5 border border-slate-200">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase tracking-wider text-blue-700">
-                      Alunos Novos (Chegadas)
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-blue-700">
+                      Alunos Novos
                     </span>
-                    <UserPlus className="w-5 h-5 text-blue-600" />
+                    <UserPlus className="w-4 h-4 text-blue-600" />
                   </div>
-                  <div className="mt-2 text-3xl font-extrabold text-blue-700">
+                  <div className="mt-1 text-2xl font-extrabold text-blue-700">
                     {resumo.totalNovos}
                   </div>
-                  <p className="mt-1 text-xs text-slate-600">
-                    Matrículas novas para incluir na Lista Piloto
-                  </p>
                 </div>
 
-                <div className="bg-white rounded-2xl p-4 border border-slate-200">
+                <div className="bg-white rounded-xl p-3.5 border border-slate-200">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase tracking-wider text-rose-700">
-                      Novas Movimentações
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-rose-700">
+                      Movimentações
                     </span>
-                    <UserMinus className="w-5 h-5 text-rose-600" />
+                    <UserMinus className="w-4 h-4 text-rose-600" />
                   </div>
-                  <div className="mt-2 text-3xl font-extrabold text-rose-700">
+                  <div className="mt-1 text-2xl font-extrabold text-rose-700">
                     {resumo.totalMovimentacoes}
                   </div>
-                  <p className="mt-1 text-xs text-slate-600">
-                    BXTR, TRAN, NCOM, REMA, CEDE ou ABAN detectados
-                  </p>
                 </div>
               </div>
 
-              {/* Faixa Verde de Confirmação Visual das Salas 100% OK */}
+              {/* Faixa Compacta das Salas 100% OK */}
               {resumo.salasOk.length > 0 && (
-                <div className="bg-emerald-50/90 border border-emerald-200 rounded-2xl p-4 shadow-sm">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                      <h3 className="text-sm font-bold text-emerald-950">
-                        Salas Conferidas e 100% OK — Nenhuma alteração encontrada (
-                        {resumo.salasOk.length} sala{resumo.salasOk.length > 1 ? 's' : ''})
-                      </h3>
-                    </div>
-                    <span className="text-xs text-emerald-700 font-medium">
-                      Clique em uma sala para inspecionar seus alunos
+                <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3">
+                  <div className="flex items-center gap-2 mb-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="text-xs font-bold text-emerald-950">
+                      Salas sem alterações ({resumo.salasOk.length})
                     </span>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-1.5">
                     {resumo.salasOk.map((sala) => (
                       <button
                         key={sala.idComparacao}
@@ -1360,13 +1337,11 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                           setFiltroStatusSala('TODAS');
                           setTurmaExpandidaCompleta(sala.idComparacao);
                         }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-emerald-300 text-emerald-900 text-xs font-bold shadow-xs hover:bg-emerald-100 transition cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-900 text-xs font-semibold hover:bg-emerald-100 transition"
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                         <span>{sala.nomeExibicao}</span>
-                        <span className="text-[11px] font-normal text-emerald-700">
-                          ({sala.turmaPiloto?.totalAtivos || sala.turmaSed?.resumoTopo.ativos || 0}{' '}
-                          ativos)
+                        <span className="text-[11px] text-emerald-600">
+                          ({sala.turmaPiloto?.totalAtivos || sala.turmaSed?.resumoTopo.ativos || 0})
                         </span>
                       </button>
                     ))}
@@ -1374,104 +1349,101 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                 </div>
               )}
 
-              {/* Barra de Filtros e Legenda de Direito de Imagem (IM) e Tags Acumulativas */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2">
+              {/* Barra de Filtros e Legenda de Direito de Imagem (IM) */}
+              <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-2.5">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       onClick={() => setFiltroStatusSala('COM_ALTERACOES')}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                         filtroStatusSala === 'COM_ALTERACOES'
                           ? 'bg-amber-600 text-white'
                           : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
-                      Com Alterações Pendentes ({resumo.salasComAlteracao.length})
+                      Com Mudanças ({resumo.salasComAlteracao.length})
                     </button>
                     <button
                       onClick={() => setFiltroStatusSala('OK_SEM_ALTERACAO')}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                         filtroStatusSala === 'OK_SEM_ALTERACAO'
                           ? 'bg-emerald-600 text-white'
                           : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
-                      Salas 100% OK ({resumo.salasOk.length})
+                      Em Dia ({resumo.salasOk.length})
                     </button>
                     <button
                       onClick={() => setFiltroStatusSala('TODAS')}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                         filtroStatusSala === 'TODAS'
                           ? 'bg-indigo-600 text-white'
                           : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
-                      Todas as Turmas ({comparacoes.length})
+                      Todas ({comparacoes.length})
                     </button>
                   </div>
 
-                  <div className="relative min-w-[260px]">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <div className="relative min-w-[240px]">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={buscaTurmaOuAluno}
                       onChange={(e) => setBuscaTurmaOuAluno(e.target.value)}
-                      placeholder="Buscar nome da planilha/turma, aluno, RA ou sigla..."
-                      className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 focus:border-indigo-600 outline-none"
+                      placeholder="Filtrar turma, aluno ou RA..."
+                      className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-300 focus:border-indigo-600 outline-none"
                     />
                   </div>
                 </div>
 
-                {/* Legenda da coluna IM (Direito de Imagem) */}
+                {/* Legenda compacta da coluna IM */}
                 <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-bold text-slate-800 flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-slate-700 flex items-center gap-1">
                       <Camera className="w-3.5 h-3.5 text-indigo-600" />
-                      Direito de Imagem (IM):
+                      IM:
                     </span>
-                    <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-semibold">
-                      P+UE = Público + UE
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 font-medium">
+                      P+UE
                     </span>
-                    <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-900 font-semibold">
+                    <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 font-medium">
                       P = Público
                     </span>
-                    <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 font-semibold">
-                      UE = Unidade Escolar
+                    <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 font-medium">
+                      UE = Interno
                     </span>
-                    <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-900 font-semibold">
-                      NÃO = Não Autorizado
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
-                      Em branco = Sem info
+                    <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 font-medium">
+                      NÃO = Negado
                     </span>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => setSubTab('config')}
-                    className="text-indigo-600 hover:underline font-bold cursor-pointer"
+                    className="text-indigo-600 hover:underline font-semibold"
                   >
-                    + Configurar Peruas / Tags de OBS
+                    Marcadores OBS
                   </button>
                 </div>
               </div>
 
               {/* Lista de Salas e Mudanças para Conferência */}
-              <div className="space-y-5">
+              <div className="space-y-4">
                 {comparacoesFiltradas.length === 0 ? (
-                  <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-2">
-                    <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
-                    <div className="text-base font-bold text-slate-800">
+                  <div className="bg-white rounded-xl border border-slate-200 p-8 text-center space-y-2">
+                    <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
+                    <div className="text-sm font-bold text-slate-800">
                       {filtroStatusSala === 'COM_ALTERACOES'
-                        ? 'Nenhuma sala possui alterações pendentes! Todas as listas piloto comparadas estão 100% em dia.'
-                        : 'Nenhuma turma encontrada para o filtro selecionado.'}
+                        ? 'Nenhuma sala com alterações pendentes.'
+                        : 'Nenhuma turma encontrada para o filtro.'}
                     </div>
                     {filtroStatusSala === 'COM_ALTERACOES' && (
                       <button
                         onClick={() => setFiltroStatusSala('TODAS')}
-                        className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100 cursor-pointer"
+                        className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100"
                       >
-                        Ver todas as salas conferidas
+                        Ver todas
                       </button>
                     )}
                   </div>
@@ -1482,7 +1454,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                     return (
                       <div
                         key={comp.idComparacao}
-                        className={`bg-white rounded-2xl border shadow-sm overflow-hidden ${
+                        className={`bg-white rounded-xl border overflow-hidden ${
                           comp.statusSala === 'COM_ALTERACOES'
                             ? 'border-amber-300'
                             : comp.statusSala === 'OK_SEM_ALTERACAO'
@@ -1492,77 +1464,72 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                       >
                         {/* Cabeçalho da Turma */}
                         <div
-                          className={`px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b ${
+                          className={`px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 border-b ${
                             comp.statusSala === 'COM_ALTERACOES'
-                              ? 'bg-amber-50/70 border-amber-200'
+                              ? 'bg-amber-50/60 border-amber-200'
                               : comp.statusSala === 'OK_SEM_ALTERACAO'
-                              ? 'bg-emerald-50/50 border-emerald-100'
+                              ? 'bg-emerald-50/40 border-emerald-100'
                               : 'bg-slate-50 border-slate-200'
                           }`}
                         >
-                          <div className="flex flex-wrap items-center gap-3">
+                          <div className="flex flex-wrap items-center gap-2.5">
                             <div>
                               <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-lg font-extrabold text-slate-900">
+                                <span className="text-base font-extrabold text-slate-900">
                                   {comp.turmaPiloto
                                     ? obterNomeTurmaDaPlanilha(comp.turmaPiloto.planilhaNome)
                                     : comp.nomeExibicao}
                                 </span>
 
                                 {comp.statusSala === 'OK_SEM_ALTERACAO' && (
-                                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
-                                    <CheckCircle2 className="w-3.5 h-3.5" />
-                                    SALA OK — Sem Alterações
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    Em dia
                                   </span>
                                 )}
 
                                 {comp.statusSala === 'COM_ALTERACOES' && (
-                                  <div className="flex flex-wrap items-center gap-2">
+                                  <div className="flex flex-wrap items-center gap-1.5">
                                     {comp.novosAlunosCount > 0 && (
-                                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-bold">
-                                        <UserPlus className="w-3.5 h-3.5" />+
-                                        {comp.novosAlunosCount} Aluno(s) Novo(s)
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">
+                                        <UserPlus className="w-3 h-3" />+{comp.novosAlunosCount}{' '}
+                                        novo(s)
                                       </span>
                                     )}
                                     {comp.novasMovimentacoesCount > 0 && (
-                                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-200 text-amber-950 text-xs font-bold">
-                                        <UserMinus className="w-3.5 h-3.5" />
-                                        {comp.novasMovimentacoesCount} Nova(s) Movimentação(ões)
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-200 text-amber-950 text-[11px] font-bold">
+                                        <UserMinus className="w-3 h-3" />
+                                        {comp.novasMovimentacoesCount} mov.
                                       </span>
                                     )}
                                   </div>
                                 )}
 
                                 {comp.statusSala === 'SEM_PLANILHA_DRIVE' && (
-                                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-200 text-slate-700 text-xs font-semibold">
-                                    Sem planilha correspondente na pasta do Drive
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[11px] font-semibold">
+                                    Sem planilha no Drive
                                   </span>
                                 )}
                               </div>
 
-                              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-0.5">
-                                {comp.turmaPiloto?.planilhaNome && (
-                                  <span>
-                                    Planilha: <strong>{comp.turmaPiloto.planilhaNome}</strong>
-                                  </span>
-                                )}
+                              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 mt-0.5">
                                 {comp.turmaPiloto?.professora && (
                                   <span>
-                                    • Profª: <strong>{comp.turmaPiloto.professora}</strong>
+                                    Profª <strong>{comp.turmaPiloto.professora}</strong>
                                   </span>
                                 )}
                                 {comp.turmaSed && (
                                   <span>
-                                    • SED ({comp.turmaSed.turmaSed}):{' '}
+                                    {comp.turmaPiloto?.professora ? '• ' : ''}SED:{' '}
                                     {comp.turmaSed.resumoTopo.ativos} ativos /{' '}
-                                    {comp.turmaSed.alunos.length} cadastrados
+                                    {comp.turmaSed.alunos.length} total
                                   </span>
                                 )}
                               </div>
                             </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               onClick={() =>
                                 setTurmaExpandidaCompleta(
@@ -1571,12 +1538,12 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                                     : comp.idComparacao
                                 )
                               }
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold"
                             >
                               <Eye className="w-3.5 h-3.5" />
                               {turmaExpandidaCompleta === comp.idComparacao
-                                ? 'Ocultar Lista Completa'
-                                : 'Ver Todos os Alunos'}
+                                ? 'Ocultar Alunos'
+                                : 'Ver Alunos'}
                             </button>
 
                             {comp.turmaPiloto?.planilhaUrl && (
@@ -1584,10 +1551,10 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                                 href={comp.turmaPiloto.planilhaUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-indigo-200 hover:bg-indigo-50 text-indigo-700 text-xs font-semibold"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-indigo-200 hover:bg-indigo-50 text-indigo-700 text-xs font-semibold"
                               >
                                 <FileSpreadsheet className="w-3.5 h-3.5" />
-                                Abrir Planilha
+                                Planilha
                                 <ExternalLink className="w-3 h-3" />
                               </a>
                             )}
@@ -1596,14 +1563,14 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                               <button
                                 onClick={() => salvarAtualizacoesDaSalaNoSheets(comp)}
                                 disabled={salvandoTurmaId === comp.idComparacao}
-                                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition disabled:opacity-50"
                               >
                                 {salvandoTurmaId === comp.idComparacao ? (
                                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                 ) : (
                                   <Save className="w-3.5 h-3.5" />
                                 )}
-                                Aplicar na Lista Piloto ({selecionadasCount})
+                                Aplicar ({selecionadasCount})
                               </button>
                             )}
                           </div>
@@ -1611,21 +1578,19 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
 
                         {/* Tabela de Mudanças Detectadas na Turma */}
                         {comp.mudancas.length > 0 && (
-                          <div className="p-4 overflow-x-auto">
+                          <div className="p-3 overflow-x-auto">
                             <table className="w-full text-left border-collapse">
                               <thead>
                                 <tr className="border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500 bg-slate-50/80">
-                                  <th className="py-2.5 px-2 text-center w-10">Aplicar</th>
-                                  <th className="py-2.5 px-3">Mudança Detectada</th>
-                                  <th className="py-2.5 px-2 text-center w-14">N°</th>
-                                  <th className="py-2.5 px-3">Nome do Aluno / Nasc. / RA</th>
-                                  <th className="py-2.5 px-2 w-24">RM (Escola)</th>
-                                  <th className="py-2.5 px-2 w-28">SIT. (Gravar)</th>
-                                  <th className="py-2.5 px-2 w-28">DATA MOV.</th>
-                                  <th className="py-2.5 px-2 w-44">IM (Direito de Imagem)</th>
-                                  <th className="py-2.5 px-3 min-w-[280px]">
-                                    OBSERVAÇÕES (Acumulativas)
-                                  </th>
+                                  <th className="py-2 px-2 text-center w-9">Sel.</th>
+                                  <th className="py-2 px-2.5">Tipo</th>
+                                  <th className="py-2 px-2 text-center w-12">N°</th>
+                                  <th className="py-2 px-2.5">Aluno / Nasc. / RA</th>
+                                  <th className="py-2 px-2 w-24">RM</th>
+                                  <th className="py-2 px-2 w-24">Sit.</th>
+                                  <th className="py-2 px-2 w-24">Data Mov.</th>
+                                  <th className="py-2 px-2 w-40">IM</th>
+                                  <th className="py-2 px-2.5 min-w-[260px]">Observações</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-200 text-xs">
@@ -1993,27 +1958,17 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
           SUB-ABA 2: PROCURAR E EDITAR ALUNO (COM FILTROS AVANÇADOS)
       ==================================================================== */}
       {currentSubTab === 'procurarAluno' && (
-        <div className="space-y-5">
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-xs">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-bold">
-                  <Filter className="w-3.5 h-3.5" />
-                  Pesquisa Avançada & Edição Direta nas Listas Piloto
-                </span>
-                <h2 className="text-lg font-extrabold text-slate-900 mt-1">
-                  Procurar e Editar Alunos (Por Sala, Ano, TEG, Peruas Escolares e Bolsa Família)
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Filtre alunos por ano (ex: todos do 1° ano), sala, transporte (TEG, Tio Tiago, Tio
-                  Zezinho, @ vai sozinho) e clique em <strong>Editar na Lista Piloto</strong> para
-                  alterar RM, RA, Nome, Direito de Imagem ou Observações acumulativas.
-                </p>
-              </div>
+        <div className="space-y-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Filter className="w-4 h-4 text-indigo-600" />
+                Buscar e Editar Alunos
+              </h2>
 
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold">
-                  Encontrados: {alunosFiltradosProcurar.length} aluno(s)
+                <span className="px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-900 font-semibold">
+                  {alunosFiltradosProcurar.length} aluno(s)
                 </span>
                 {(filtroAnoSerie !== 'TODOS' ||
                   filtroSalaEspecifica !== 'TODAS' ||
@@ -2029,29 +1984,27 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                       setFiltroTransporteObs('TODOS');
                       setFiltroBolsaProcurar('TODOS');
                     }}
-                    className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold"
                   >
-                    Limpar Filtros
+                    Limpar
                   </button>
                 )}
               </div>
             </div>
 
             {/* Grade de Filtros Avançados */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3 pt-1">
-              {/* 1. Busca por Nome / RA / RM / Obs */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-2.5">
               <div className="lg:col-span-2 relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={termoProcurarAluno}
                   onChange={(e) => setTermoProcurarAluno(e.target.value)}
-                  placeholder="Pesquisar por Nome, RA, RM, NIS ou Observação..."
-                  className="w-full pl-10 pr-4 py-2.5 text-xs font-semibold rounded-xl border border-slate-300 focus:border-indigo-600 outline-none"
+                  placeholder="Nome, RA, RM, NIS ou observação..."
+                  className="w-full pl-8 pr-3 py-2 text-xs font-medium rounded-lg border border-slate-300 focus:border-indigo-600 outline-none"
                 />
               </div>
 
-              {/* 2. Filtro por Ano / Série (ex: Todos do 1° Ano) */}
               <div>
                 <select
                   value={filtroAnoSerie}
@@ -2059,27 +2012,26 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                     setFiltroAnoSerie(e.target.value);
                     setFiltroSalaEspecifica('TODAS');
                   }}
-                  className="w-full px-3 py-2.5 text-xs font-bold rounded-xl border border-slate-300 bg-white text-slate-800"
+                  className="w-full px-2.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-800"
                 >
-                  <option value="TODOS">Ano / Série: Todos</option>
-                  <option value="PRE">Educação Infantil / Pré-Escola</option>
-                  <option value="FUND_1">Todos do 1° Ano</option>
-                  <option value="FUND_2">Todos do 2° Ano</option>
-                  <option value="FUND_3">Todos do 3° Ano</option>
-                  <option value="FUND_4">Todos do 4° Ano</option>
-                  <option value="FUND_5">Todos do 5° Ano</option>
-                  <option value="AEE">AEE (Educação Especial)</option>
+                  <option value="TODOS">Série: Todas</option>
+                  <option value="PRE">Pré-Escola / Infantil</option>
+                  <option value="FUND_1">1° Ano</option>
+                  <option value="FUND_2">2° Ano</option>
+                  <option value="FUND_3">3° Ano</option>
+                  <option value="FUND_4">4° Ano</option>
+                  <option value="FUND_5">5° Ano</option>
+                  <option value="AEE">AEE</option>
                 </select>
               </div>
 
-              {/* 3. Filtro por Sala / Turma Específica */}
               <div>
                 <select
                   value={filtroSalaEspecifica}
                   onChange={(e) => setFiltroSalaEspecifica(e.target.value)}
-                  className="w-full px-3 py-2.5 text-xs font-bold rounded-xl border border-slate-300 bg-white text-slate-800"
+                  className="w-full px-2.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-800"
                 >
-                  <option value="TODAS">Sala / Turma: Todas ({turmasPiloto.length})</option>
+                  <option value="TODAS">Turma: Todas ({turmasPiloto.length})</option>
                   {turmasPiloto.map((t) => (
                     <option key={t.idUnico} value={t.idUnico}>
                       {obterNomeTurmaDaPlanilha(t.planilhaNome)}
@@ -2088,25 +2040,20 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                 </select>
               </div>
 
-              {/* 4. Filtro por TEG / Peruas Escolares / Saída / Obs */}
               <div>
                 <select
                   value={filtroTransporteObs}
                   onChange={(e) => setFiltroTransporteObs(e.target.value)}
-                  className="w-full px-3 py-2.5 text-xs font-bold rounded-xl border border-indigo-300 bg-indigo-50/40 text-indigo-950"
+                  className="w-full px-2.5 py-2 text-xs font-semibold rounded-lg border border-indigo-200 bg-indigo-50/40 text-indigo-950"
                 >
-                  <option value="TODOS">Transporte / Peruas / Obs: Todos</option>
-                  <option value="TODAS_PERUAS">
-                    🚐 Todas as Peruas Escolares (Tio Tiago / Zezinho / Outras)
-                  </option>
+                  <option value="TODOS">Transporte / Obs: Todos</option>
+                  <option value="TODAS_PERUAS">Peruas Escolares</option>
                   {tagsObsConfig.map((tag) => (
                     <option key={tag.id} value={`TAG::${tag.sigla}`}>
                       {tag.rotulo}
                     </option>
                   ))}
-                  <option value="COM_DEFICIENCIA">
-                    🧩 Com Deficiência / Educação Especial
-                  </option>
+                  <option value="COM_DEFICIENCIA">Educação Especial / Deficiência</option>
                 </select>
               </div>
             </div>
@@ -2114,13 +2061,12 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
             {/* Atalhos Rápidos de Filtro em 1 Clique (Chips) */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-bold text-slate-500 mr-1">Filtros Rápidos:</span>
                 <button
                   type="button"
                   onClick={() =>
                     setFiltroTransporteObs(filtroTransporteObs === 'TAG::TEG' ? 'TODOS' : 'TAG::TEG')
                   }
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition ${
                     filtroTransporteObs === 'TAG::TEG'
                       ? 'bg-emerald-600 text-white border-emerald-600'
                       : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
@@ -2136,13 +2082,13 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                       filtroTransporteObs === 'TODAS_PERUAS' ? 'TODOS' : 'TODAS_PERUAS'
                     )
                   }
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition ${
                     filtroTransporteObs === 'TODAS_PERUAS'
                       ? 'bg-amber-600 text-white border-amber-600'
                       : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                   }`}
                 >
-                  Todas Peruas
+                  Peruas
                 </button>
 
                 {tagsObsConfig
@@ -2155,7 +2101,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                         key={tag.id}
                         type="button"
                         onClick={() => setFiltroTransporteObs(ativo ? 'TODOS' : valFiltro)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition ${
                           ativo
                             ? 'bg-indigo-600 text-white border-indigo-600'
                             : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
@@ -2167,35 +2113,29 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                   })}
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                <select
-                  value={filtroBolsaProcurar}
-                  onChange={(e) => setFiltroBolsaProcurar(e.target.value as any)}
-                  className="px-3 py-1 text-xs font-bold rounded-lg border border-slate-300 bg-white text-slate-800"
-                >
-                  <option value="TODOS">Situação: Todos (Ativos + Movimentados)</option>
-                  <option value="APENAS_ATIVOS">Apenas Alunos ATIVOS</option>
-                  <option value="APENAS_MOVIMENTADOS">
-                    Apenas Movimentados (TRAN, BXTR, REMA, NCOM)
-                  </option>
-                  <option value="BOLSA_FAMILIA">Apenas Cadastrados no Bolsa Família</option>
-                </select>
-              </div>
+              <select
+                value={filtroBolsaProcurar}
+                onChange={(e) => setFiltroBolsaProcurar(e.target.value as any)}
+                className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-800"
+              >
+                <option value="TODOS">Situação: Todos</option>
+                <option value="APENAS_ATIVOS">Ativos</option>
+                <option value="APENAS_MOVIMENTADOS">Movimentados</option>
+                <option value="BOLSA_FAMILIA">Bolsa Família</option>
+              </select>
             </div>
           </div>
 
           {todosAlunosEnriquecidos.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
-              Conecte a pasta das Listas Piloto do Google Drive para consultar e editar a ficha dos
-              alunos.
+            <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+              Conecte a pasta das Listas Piloto para consultar alunos.
             </div>
           ) : alunosFiltradosProcurar.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+            <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">
               Nenhum aluno encontrado para os filtros selecionados.
             </div>
           ) : (
-            /* LISTA VERTICAL (UM ALUNO ABAIXO DO OUTRO) */
-            <div className="flex flex-col space-y-3">
+            <div className="flex flex-col space-y-2.5">
               {alunosFiltradosProcurar.map((item, idx) => {
                 const {
                   aluno,
@@ -2212,17 +2152,16 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                 return (
                   <div
                     key={`${cardKey}-${idx}`}
-                    className={`bg-white rounded-2xl border p-4 shadow-xs transition space-y-3 ${
+                    className={`bg-white rounded-xl border p-3.5 transition space-y-2.5 ${
                       estaEditando
                         ? 'border-indigo-500 ring-2 ring-indigo-500/20'
                         : 'border-slate-200 hover:border-indigo-300'
                     }`}
                   >
-                    {/* Topo da Ficha: Nome + Tags Acumulativas (@, TEG, Peruas) + Status + Bolsa Família */}
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="text-base font-extrabold text-slate-900">{aluno.nome}</h3>
+                          <h3 className="text-sm font-extrabold text-slate-900">{aluno.nome}</h3>
                           <button
                             onClick={() =>
                               copiarTexto(aluno.nome, `ficha-nome-${turma.idUnico}-${aluno.nr}`)
@@ -2233,26 +2172,43 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                             <Copy className="w-3.5 h-3.5" />
                           </button>
 
-                          {/* Badges das Tags Acumulativas presentes nas observações (@, TEG, Tio Tiago, Tio Zezinho) */}
                           {tagsPresentes.map((tg) => (
                             <span
                               key={tg.id}
-                              className={`px-2 py-0.5 rounded-md border text-[10px] font-extrabold ${tg.corClasse}`}
+                              className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${tg.corClasse}`}
                             >
                               {tg.sigla}
                             </span>
                           ))}
                         </div>
-                        <div className="text-xs text-slate-500 mt-0.5">
-                          Turma: <strong className="text-indigo-700">{nomeTurmaExibicao}</strong>
-                          {turma.professora ? ` • Profª ${turma.professora}` : ''} • Horário:{' '}
-                          <strong>{horarioPadrao}</strong>
+                        <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                          <span>
+                            Turma: <strong className="text-indigo-700">{nomeTurmaExibicao}</strong>
+                          </span>
+                          <span>Nº <strong>{aluno.nr}</strong></span>
+                          <span>RM: <strong>{aluno.rm || '—'}</strong></span>
+                          <span className="inline-flex items-center gap-1">
+                            RA: <strong className="font-mono text-slate-800">{aluno.ra || '—'}</strong>
+                            {aluno.ra && (
+                              <button
+                                onClick={() =>
+                                  copiarTexto(aluno.ra, `ficha-ra-${turma.idUnico}-${aluno.nr}`)
+                                }
+                                className="text-slate-400 hover:text-indigo-600"
+                                title="Copiar RA"
+                              >
+                                <Copy className="w-3 h-3" />
+                              </button>
+                            )}
+                          </span>
+                          <span>Nasc.: <strong>{aluno.dataNascimento || '—'}</strong></span>
+                          <span className="text-slate-400">({horarioPadrao})</span>
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                         <span
-                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
                             ehAtivo
                               ? 'bg-emerald-100 text-emerald-800'
                               : 'bg-amber-200 text-amber-950'
@@ -2265,78 +2221,25 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                               }`}
                         </span>
 
-                        {infoBolsa ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">
+                        {infoBolsa && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">
                             <HeartHandshake className="w-3 h-3" />
-                            BOLSA FAMÍLIA: SIM
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-semibold">
-                            Bolsa Família: Não consta
+                            Bolsa Família
                           </span>
                         )}
 
                         <button
                           type="button"
                           onClick={() => abrirEdicaoDiretaAluno(turma, aluno)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
                             estaEditando
                               ? 'bg-slate-800 text-white'
                               : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200'
                           }`}
                         >
                           <Edit3 className="w-3.5 h-3.5" />
-                          {estaEditando ? 'Fechar Edição' : 'Editar na Lista Piloto'}
+                          {estaEditando ? 'Fechar' : 'Editar'}
                         </button>
-                      </div>
-                    </div>
-
-                    {/* Linha de Dados Escolares (RM, Nº, RA, Nascimento) */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-slate-100 text-xs">
-                      <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                        <div className="text-[10px] font-bold uppercase text-slate-400">
-                          RM (Unidade)
-                        </div>
-                        <div className="font-extrabold text-slate-900 text-sm mt-0.5">
-                          {aluno.rm || 'Não inf.'}
-                        </div>
-                      </div>
-
-                      <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                        <div className="text-[10px] font-bold uppercase text-slate-400">
-                          Nº Chamada
-                        </div>
-                        <div className="font-extrabold text-slate-900 text-sm mt-0.5">
-                          Nº {aluno.nr}
-                        </div>
-                      </div>
-
-                      <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                        <div className="text-[10px] font-bold uppercase text-slate-400">
-                          R.A. do Aluno
-                        </div>
-                        <div className="font-extrabold text-slate-900 font-mono text-xs mt-0.5 flex items-center gap-1">
-                          <span>{aluno.ra || 'Não inf.'}</span>
-                          {aluno.ra && (
-                            <button
-                              onClick={() =>
-                                copiarTexto(aluno.ra, `ficha-ra-${turma.idUnico}-${aluno.nr}`)
-                              }
-                              className="text-slate-400 hover:text-indigo-600"
-                            >
-                              <Copy className="w-3 h-3" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                        <div className="text-[10px] font-bold uppercase text-slate-400">
-                          Nascimento
-                        </div>
-                        <div className="font-extrabold text-slate-900 text-xs mt-0.5">
-                          {aluno.dataNascimento || 'Não inf.'}
-                        </div>
                       </div>
                     </div>
 
@@ -2547,7 +2450,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                               setAlunoEmEdicaoKey(null);
                               setFormEdicaoAluno(null);
                             }}
-                            className="px-4 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50 cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
                           >
                             Cancelar
                           </button>
@@ -2556,14 +2459,14 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                             type="button"
                             onClick={salvarEdicaoDiretaAlunoNoSheets}
                             disabled={salvandoEdicaoAluno}
-                            className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs cursor-pointer disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition disabled:opacity-50"
                           >
                             {salvandoEdicaoAluno ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
                             ) : (
                               <Save className="w-3.5 h-3.5" />
                             )}
-                            Salvar Alteração na Planilha (Google Sheets)
+                            Salvar
                           </button>
                         </div>
                       </div>
@@ -2571,30 +2474,30 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
 
                     {/* Dados do Bolsa Família quando o aluno é beneficiário */}
                     {infoBolsa && (
-                      <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs text-emerald-950 flex flex-wrap items-center justify-between gap-2">
+                      <div className="px-3 py-2 rounded-lg bg-emerald-50/80 border border-emerald-200 text-xs text-emerald-950 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-3">
-                          <span className="font-bold flex items-center gap-1.5">
-                            <HeartHandshake className="w-4 h-4 text-emerald-600" />
-                            Programa Bolsa Família
+                          <span className="font-bold flex items-center gap-1">
+                            <HeartHandshake className="w-3.5 h-3.5 text-emerald-600" />
+                            Bolsa Família
                           </span>
                           {infoBolsa.responsavel && (
                             <span className="text-[11px] text-emerald-800">
-                              Responsável: <strong>{infoBolsa.responsavel}</strong>
+                              Resp.: <strong>{infoBolsa.responsavel}</strong>
                             </span>
                           )}
                           {infoBolsa.frequenciaPercentual && (
                             <span className="text-[11px] text-emerald-800">
-                              Frequência Ciclo: <strong>{infoBolsa.frequenciaPercentual}</strong>
+                              Freq.: <strong>{infoBolsa.frequenciaPercentual}</strong>
                             </span>
                           )}
                           {infoBolsa.statusCiclo && (
                             <span className="text-[11px] text-emerald-800">
-                              Status: <strong>{infoBolsa.statusCiclo}</strong>
+                              <strong>{infoBolsa.statusCiclo}</strong>
                             </span>
                           )}
                         </div>
                         {infoBolsa.nis && (
-                          <span className="font-mono font-bold bg-white px-2.5 py-0.5 rounded border border-emerald-200 text-xs">
+                          <span className="font-mono font-bold bg-white px-2 py-0.5 rounded border border-emerald-200 text-[11px]">
                             NIS: {infoBolsa.nis}
                           </span>
                         )}
@@ -2605,6 +2508,9 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                     <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                       {onAbrirDeclaracaoAluno && (
                         <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] font-medium text-slate-400 mr-0.5">
+                            Emitir:
+                          </span>
                           <button
                             onClick={() =>
                               onAbrirDeclaracaoAluno('matricula', {
@@ -2614,9 +2520,9 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                                 turma: nomeTurmaExibicao
                               })
                             }
-                            className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] font-bold cursor-pointer"
+                            className="px-2 py-1 rounded-md bg-slate-100 hover:bg-amber-50 hover:text-amber-900 border border-slate-200 text-slate-700 text-[11px] font-semibold transition"
                           >
-                            Decl. Matrícula
+                            Matrícula
                           </button>
 
                           <button
@@ -2628,9 +2534,9 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                                 turma: nomeTurmaExibicao
                               })
                             }
-                            className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] font-bold cursor-pointer"
+                            className="px-2 py-1 rounded-md bg-slate-100 hover:bg-amber-50 hover:text-amber-900 border border-slate-200 text-slate-700 text-[11px] font-semibold transition"
                           >
-                            Decl. Transferência
+                            Transferência
                           </button>
 
                           <button
@@ -2642,9 +2548,9 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                                 turma: nomeTurmaExibicao
                               })
                             }
-                            className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] font-bold cursor-pointer"
+                            className="px-2 py-1 rounded-md bg-slate-100 hover:bg-amber-50 hover:text-amber-900 border border-slate-200 text-slate-700 text-[11px] font-semibold transition"
                           >
-                            Decl. Conclusão
+                            Conclusão
                           </button>
 
                           <button
@@ -2656,9 +2562,9 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                                 turma: nomeTurmaExibicao
                               })
                             }
-                            className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-[11px] font-bold cursor-pointer"
+                            className="px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-[11px] font-semibold transition"
                           >
-                            Decl. c/ Faltas (CRAS)
+                            Frequência CRAS
                           </button>
                         </div>
                       )}
@@ -2668,7 +2574,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                           href={turma.planilhaUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:underline"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:underline"
                         >
                           <FileSpreadsheet className="w-3.5 h-3.5" />
                           Planilha
@@ -2688,34 +2594,27 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
           SUB-ABA 3: TURMAS & PLANILHAS DE LISTA PILOTO NO DRIVE
       ==================================================================== */}
       {currentSubTab === 'turmas' && (
-        <div className="space-y-5">
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Turmas Carregadas das Planilhas de Lista Piloto ({turmasPiloto.length})
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Os nomes das turmas abaixo são obtidos diretamente do nome de cada planilha na
-                  pasta do Google Drive
-                </p>
-              </div>
+        <div className="space-y-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900">
+                Turmas Carregadas ({turmasPiloto.length})
+              </h2>
               <button
                 onClick={() => setSubTab('procurarAluno')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold"
               >
-                <UserSearch className="w-4 h-4" />
-                Ir para Procurar e Editar Aluno
+                <UserSearch className="w-3.5 h-3.5" />
+                Buscar Aluno
               </button>
             </div>
 
             {turmasPiloto.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500">
-                Nenhuma planilha de Lista Piloto carregada ainda. Conecte a pasta do Google Drive na
-                aba de Conferência ou Configurações.
+              <div className="p-6 text-center text-xs text-slate-500">
+                Nenhuma planilha carregada. Conecte a pasta do Drive em Conferência ou Configurações.
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
                 {turmasPiloto.map((t) => {
                   const nomeTurmaPlanilha = obterNomeTurmaDaPlanilha(t.planilhaNome);
                   const selecionada = turmaAtivaDetalhe?.idUnico === t.idUnico;
@@ -2723,17 +2622,17 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                     <button
                       key={t.idUnico}
                       onClick={() => setTurmaSelecionadaConsulta(t.idUnico)}
-                      className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                      className={`p-2.5 rounded-lg border text-left transition ${
                         selecionada
-                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                          ? 'bg-indigo-600 text-white border-indigo-600'
                           : 'bg-slate-50 hover:bg-indigo-50/60 border-slate-200 text-slate-800'
                       }`}
                     >
-                      <div className="font-extrabold text-xs truncate" title={t.planilhaNome}>
+                      <div className="font-bold text-xs truncate" title={t.planilhaNome}>
                         {nomeTurmaPlanilha}
                       </div>
                       <div
-                        className={`text-[11px] mt-1 ${
+                        className={`text-[11px] mt-0.5 ${
                           selecionada ? 'text-indigo-100' : 'text-slate-500'
                         }`}
                       >
@@ -2747,18 +2646,15 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
           </div>
 
           {turmaAtivaDetalhe && (
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-              <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-base font-extrabold text-slate-900">
+                  <h3 className="text-sm font-extrabold text-slate-900">
                     {obterNomeTurmaDaPlanilha(turmaAtivaDetalhe.planilhaNome)}
                   </h3>
-                  <p className="text-xs text-slate-500">
-                    Arquivo no Drive: <strong>{turmaAtivaDetalhe.planilhaNome}</strong>
-                    {turmaAtivaDetalhe.professora
-                      ? ` • Profª: ${turmaAtivaDetalhe.professora}`
-                      : ''}{' '}
-                    • {turmaAtivaDetalhe.totalAtivos} ativos de {turmaAtivaDetalhe.totalAlunos}{' '}
+                  <p className="text-[11px] text-slate-500">
+                    {turmaAtivaDetalhe.professora ? `Profª ${turmaAtivaDetalhe.professora} • ` : ''}
+                    {turmaAtivaDetalhe.totalAtivos} ativos de {turmaAtivaDetalhe.totalAlunos}{' '}
                     registros
                   </p>
                 </div>
@@ -2767,10 +2663,10 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                     href={turmaAtivaDetalhe.planilhaUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
                   >
                     <FileSpreadsheet className="w-3.5 h-3.5" />
-                    Abrir Planilha no Google Sheets
+                    Abrir Planilha
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 )}
@@ -2851,26 +2747,16 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
           SUB-ABA 4: PASTA DO DRIVE, PERUAS ESCOLARES & CONFIGURAÇÕES
       ==================================================================== */}
       {currentSubTab === 'config' && (
-        <div className="max-w-4xl space-y-6">
+        <div className="max-w-4xl space-y-4">
           {/* Card 1: Pasta do Drive */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5 shadow-xs">
-            <div>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-800">
-                <Sparkles className="w-3.5 h-3.5" />
-                Conexão com Google Drive
-              </span>
-              <h2 className="text-lg font-bold text-slate-900 mt-1">
-                Pasta das Listas Piloto no Google Drive
-              </h2>
-              <p className="text-xs text-slate-600 mt-0.5">
-                Informe o link ou ID da pasta do Google Drive onde estão salvas as planilhas Google
-                Sheets das Listas Piloto (uma planilha por turma).
-              </p>
-            </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+            <h2 className="text-sm font-bold text-slate-900">
+              Pasta das Listas Piloto (Google Drive)
+            </h2>
 
-            <div className="space-y-3">
-              <label className="block text-xs font-bold text-slate-700">
-                Link ou ID da Pasta das Listas Piloto:
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-700">
+                Link ou ID da Pasta
               </label>
               <div className="flex gap-2">
                 <input
@@ -2878,150 +2764,127 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                   value={pastaInput}
                   onChange={(e) => setPastaInput(e.target.value)}
                   placeholder="https://drive.google.com/drive/folders/..."
-                  className="flex-1 px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:border-indigo-600 outline-none"
+                  className="flex-1 px-3 py-2 text-xs rounded-lg border border-slate-300 focus:border-indigo-600 outline-none"
                 />
                 <button
                   onClick={() => carregarListasPilotoDoDrive(true)}
                   disabled={carregandoPiloto}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs disabled:opacity-50"
                 >
                   {carregandoPiloto ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
-                    <Save className="w-4 h-4" />
+                    <Save className="w-3.5 h-3.5" />
                   )}
-                  Salvar e Carregar Pasta
+                  Salvar Pasta
                 </button>
               </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-100 space-y-2">
-              <label className="block text-xs font-bold text-slate-700">
-                Data Padrão de Chegada (Matrícula Suplementar - MS):
+            <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-3">
+              <label className="text-xs font-semibold text-slate-700">
+                Data Padrão de Chegada (MS):
               </label>
-              <div className="flex items-center gap-3">
-                <input
-                  type="text"
-                  value={dataChegadaPadrao}
-                  onChange={(e) => aplicarDataChegadaATodosNovos(e.target.value)}
-                  placeholder="DD/MM"
-                  className="w-28 px-3 py-2 text-xs font-bold text-center rounded-xl border border-slate-300"
-                />
-                <span className="text-xs text-slate-500">
-                  Preenchida automaticamente na coluna <code>DATA MOV.</code> e{' '}
-                  <code>OBSERVAÇÕES (MS: DD/MM)</code> quando um aluno novo ativo é detectado.
-                </span>
-              </div>
+              <input
+                type="text"
+                value={dataChegadaPadrao}
+                onChange={(e) => aplicarDataChegadaATodosNovos(e.target.value)}
+                placeholder="DD/MM"
+                className="w-24 px-2.5 py-1.5 text-xs font-bold text-center rounded-lg border border-slate-300"
+              />
             </div>
           </div>
 
-          {/* Card 2: Configuração de Peruas Escolares, TEG, @ e Informações Extras de Observação */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5 shadow-xs">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900">
-                  <Bus className="w-3.5 h-3.5" />
-                  Peruas Escolares, TEG e Marcadores Acumulativos (Coluna OBS)
-                </span>
-                <h2 className="text-lg font-bold text-slate-900 mt-1">
-                  Configurar Peruas Escolares e Informações de Observação
-                </h2>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  Configure quais peruas escolares (ex: <code>TIO TIAGO</code>,{' '}
-                  <code>TIO ZEZINHO</code>) e informações extras (<code>@</code> para quem vai
-                  sozinho, <code>TEG</code> para Transporte Escolar Gratuito) aparecem como
-                  checkboxes acumulativos e nos filtros de busca.
-                </p>
-              </div>
+          {/* Card 2: Peruas Escolares e Marcadores */}
+          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Bus className="w-4 h-4 text-amber-600" />
+                Peruas Escolares e Marcadores de Observação
+              </h2>
 
               <button
                 type="button"
                 onClick={handleRestaurarTagsPadrao}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Restaurar Padrões
+                Padrão
               </button>
             </div>
 
-            {/* Lista de Tags Atuais */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {tagsObsConfig.map((tag) => (
                 <div
                   key={tag.id}
-                  className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3"
+                  className="p-3 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between gap-2"
                 >
                   <div>
                     <div className="flex items-center gap-2">
                       <span
-                        className={`px-2 py-0.5 rounded border text-xs font-extrabold ${tag.corClasse}`}
+                        className={`px-2 py-0.5 rounded border text-xs font-bold ${tag.corClasse}`}
                       >
                         {tag.sigla}
                       </span>
-                      <span className="text-[11px] font-bold uppercase text-slate-400">
+                      <span className="text-[10px] font-bold uppercase text-slate-400">
                         {tag.categoria}
                       </span>
                     </div>
-                    <div className="text-xs font-semibold text-slate-700 mt-1">{tag.rotulo}</div>
+                    <div className="text-xs text-slate-600 mt-0.5">{tag.rotulo}</div>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => handleRemoverTag(tag.id)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                    title="Remover este marcador"
+                    className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
+                    title="Remover marcador"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               ))}
             </div>
 
-            {/* Adicionar Nova Perua Escolar ou Marcador */}
-            <div className="p-4 rounded-xl bg-indigo-50/60 border border-indigo-200 space-y-3">
+            <div className="p-3.5 rounded-lg bg-indigo-50/50 border border-indigo-200 space-y-2.5">
               <h3 className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
-                <Plus className="w-4 h-4 text-indigo-600" />
-                Adicionar Nova Perua Escolar ou Marcador de Observação
+                <Plus className="w-3.5 h-3.5 text-indigo-600" />
+                Novo Marcador
               </h3>
 
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Texto na Coluna OBS *
-                  </label>
+                  <label className="block font-semibold text-slate-700 mb-1">Sigla (OBS) *</label>
                   <input
                     type="text"
                     value={novaTagSigla}
                     onChange={(e) => setNovaTagSigla(e.target.value)}
                     placeholder="Ex: TIO JOÃO"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-bold uppercase"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold uppercase"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Categoria</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Categoria</label>
                   <select
                     value={novaTagCategoria}
                     onChange={(e) => setNovaTagCategoria(e.target.value as any)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-bold"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
                   >
                     <option value="PERUA">Perua Escolar</option>
-                    <option value="TRANSPORTE">Transporte (Ex: TEG)</option>
-                    <option value="SAIDA">Saída (Ex: @ Sozinho)</option>
-                    <option value="OUTRO">Outro Marcador</option>
+                    <option value="TRANSPORTE">Transporte</option>
+                    <option value="SAIDA">Saída</option>
+                    <option value="OUTRO">Outro</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Descrição no Filtro (Opcional)
-                  </label>
+                  <label className="block font-semibold text-slate-700 mb-1">Rótulo</label>
                   <input
                     type="text"
                     value={novaTagRotulo}
                     onChange={(e) => setNovaTagRotulo(e.target.value)}
-                    placeholder="Ex: Perua: TIO JOÃO"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                    placeholder="Ex: Perua Tio João"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
                   />
                 </div>
 
@@ -3029,10 +2892,10 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                   <button
                     type="button"
                     onClick={handleAdicionarNovaTag}
-                    className="w-full px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="w-full px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold flex items-center justify-center gap-1"
                   >
-                    <Plus className="w-4 h-4" />
-                    Incluir Marcador
+                    <Plus className="w-3.5 h-3.5" />
+                    Adicionar
                   </button>
                 </div>
               </div>

@@ -825,42 +825,33 @@ export const QuadroEscolarView: React.FC<QuadroEscolarViewProps> = ({
   }
 
   return (
-    <div className="space-y-6 pb-8">
-      {/* 1. MESMO QUADRO DE TURMAS CARREGADAS DAS PLANILHAS DE LISTA PILOTO */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <Grid className="w-4 h-4 text-indigo-600" />
-              Turmas Carregadas das Planilhas de Lista Piloto ({turmasPiloto.length})
-            </h2>
-            <p className="text-xs text-slate-500">
-              Os nomes das turmas, os turnos (Manhã/Tarde) e a contagem de alunos ativos do Quadro
-              Escolar seguem automaticamente as planilhas na pasta do Google Drive.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {onSincronizarDrive && (
-              <button
-                type="button"
-                onClick={onSincronizarDrive}
-                disabled={carregandoPiloto}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${carregandoPiloto ? 'animate-spin' : ''}`} />
-                Atualizar Ativos do Drive
-              </button>
-            )}
-          </div>
+    <div className="space-y-4 pb-8">
+      {/* 1. TURMAS CARREGADAS */}
+      <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <Grid className="w-4 h-4 text-indigo-600" />
+            Turmas ({turmasPiloto.length})
+          </h2>
+          {onSincronizarDrive && (
+            <button
+              type="button"
+              onClick={onSincronizarDrive}
+              disabled={carregandoPiloto}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${carregandoPiloto ? 'animate-spin' : ''}`} />
+              Sincronizar
+            </button>
+          )}
         </div>
 
         {turmasPiloto.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-300">
-            Nenhuma planilha de Lista Piloto carregada ainda. Conecte a pasta do Google Drive na
-            aba de Conferência ou Configurações.
+          <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-lg border border-dashed border-slate-300">
+            Nenhuma planilha carregada. Conecte a pasta do Drive em Conferência ou Configurações.
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
             {turmasPiloto.map((t) => {
               const nomeTurmaPlanilha = obterNomeTurmaDaPlanilha(t.planilhaNome);
               return (
@@ -868,16 +859,16 @@ export const QuadroEscolarView: React.FC<QuadroEscolarViewProps> = ({
                   key={t.idUnico}
                   type="button"
                   onClick={() => onSelecionarTurmaParaConsultar?.(t.idUnico)}
-                  className="p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-indigo-50/70 hover:border-indigo-300 text-slate-800 text-left transition cursor-pointer group"
-                  title={`Abrir ${nomeTurmaPlanilha} em Turmas & Planilhas`}
+                  className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-indigo-50/70 hover:border-indigo-300 text-slate-800 text-left transition group"
+                  title={`Abrir ${nomeTurmaPlanilha}`}
                 >
-                  <div className="font-extrabold text-xs truncate flex items-center justify-between gap-1">
+                  <div className="font-bold text-xs truncate flex items-center justify-between gap-1">
                     <span className="truncate">{nomeTurmaPlanilha}</span>
                     {onSelecionarTurmaParaConsultar && (
                       <Eye className="w-3 h-3 text-slate-400 group-hover:text-indigo-600 shrink-0" />
                     )}
                   </div>
-                  <div className="text-[11px] mt-1 text-slate-600">
+                  <div className="text-[11px] mt-0.5 text-slate-600">
                     <strong>{t.totalAtivos}</strong> ativos • {t.totalAlunos} total
                   </div>
                 </button>
@@ -889,31 +880,20 @@ export const QuadroEscolarView: React.FC<QuadroEscolarViewProps> = ({
 
       {/* 2. QE - QUADRO ESCOLAR OFICIAL */}
       {turmasAnalisadas.length > 0 && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-5 shadow-xs">
-          {/* Controles de referência, salvamento no banco e status */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-4">
-            <div className="space-y-1">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#1b365d]/10 text-[#1b365d]">
-                <FolderOpen className="w-3.5 h-3.5" />
-                QE — Quadro Escolar Dinâmico
-              </span>
-              <h3 className="text-base font-extrabold text-slate-900">
-                Quadro Geral por Turno, Capacidades Editáveis e Resumo por Etapa
-              </h3>
-              <p className="text-xs text-slate-500">
-                Edite o valor da linha <strong>capacidade</strong> de cada turma e clique em salvar
-                para gravar no Banco de Dados (Google Sheets).
-              </p>
-            </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 pb-3">
+            <h3 className="text-sm font-extrabold text-slate-900">
+              Quadro Escolar — Turnos, Capacidades e Etapas
+            </h3>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
-                <span className="text-[11px] font-semibold text-slate-600">Mês Título:</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                <span className="text-[11px] font-semibold text-slate-500">Mês:</span>
                 <input
                   type="text"
                   value={mesReferenciaTitulo}
                   onChange={(e) => setMesReferenciaTitulo(e.target.value.toUpperCase())}
-                  className="w-28 text-xs font-extrabold text-slate-900 bg-transparent focus:outline-none uppercase"
+                  className="w-24 text-xs font-bold text-slate-900 bg-transparent focus:outline-none uppercase"
                   placeholder="NOVEMBRO"
                 />
               </div>
@@ -922,7 +902,7 @@ export const QuadroEscolarView: React.FC<QuadroEscolarViewProps> = ({
                 type="button"
                 onClick={salvarCapacidadesNoBanco}
                 disabled={salvandoBanco || carregandoBanco}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50 ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition disabled:opacity-50 ${
                   alteracoesPendentes
                     ? 'bg-amber-600 hover:bg-amber-700 text-white ring-2 ring-amber-500/30'
                     : 'bg-emerald-600 hover:bg-emerald-700 text-white'
@@ -933,9 +913,7 @@ export const QuadroEscolarView: React.FC<QuadroEscolarViewProps> = ({
                 ) : (
                   <Save className="w-3.5 h-3.5" />
                 )}
-                {alteracoesPendentes
-                  ? 'Salvar Capacidades Alteradas no Banco'
-                  : 'Salvar Capacidades no Banco'}
+                Salvar Capacidades
               </button>
             </div>
           </div>
@@ -1266,10 +1244,10 @@ export const QuadroEscolarView: React.FC<QuadroEscolarViewProps> = ({
             </div>
           </div>
 
-          {/* BOTÃO DE IMPRESSÃO DO QUADRO ESCOLAR (ABAIXO DAS INFORMAÇÕES) */}
-          <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          {/* BOTÃO DE IMPRESSÃO DO QUADRO ESCOLAR */}
+          <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs text-slate-500">
-              Total de vagas disponíveis nas etapas regulares:{' '}
+              Vagas disponíveis (regulares):{' '}
               <strong
                 className={
                   totaisResumo.vagasTotaisRegulares < 0 ? 'text-rose-700' : 'text-emerald-700'
@@ -1277,33 +1255,33 @@ export const QuadroEscolarView: React.FC<QuadroEscolarViewProps> = ({
               >
                 {totaisResumo.vagasTotaisRegulares}
               </strong>{' '}
-              (Capacidade total regular: {totaisResumo.capacidadeTotalRegulares})
+              / {totaisResumo.capacidadeTotalRegulares}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               {alteracoesPendentes && (
                 <button
                   type="button"
                   onClick={salvarCapacidadesNoBanco}
                   disabled={salvandoBanco}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition disabled:opacity-50"
                 >
                   {salvandoBanco ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
-                    <Save className="w-4 h-4" />
+                    <Save className="w-3.5 h-3.5" />
                   )}
-                  Salvar Antes de Imprimir
+                  Salvar
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={imprimirQuadroEscolar}
-                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#1b365d] hover:bg-slate-900 text-white text-xs font-extrabold shadow-sm transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1b365d] hover:bg-slate-900 text-white text-xs font-bold transition"
               >
-                <Printer className="w-4 h-4" />
-                Imprimir Quadro Escolar (QE)
+                <Printer className="w-3.5 h-3.5" />
+                Imprimir QE
               </button>
             </div>
           </div>

@@ -532,31 +532,26 @@ export default function DeclaracaoFaltasView({
     etapaEnsino === 'INFANTIL' ? 'EDUCAÇÃO INFANTIL' : 'ENSINO FUNDAMENTAL';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* ====================================================================
           PAINEL DE BUSCA E EDICAO (OCULTO NA IMPRESSAO A4)
       ==================================================================== */}
-      <div className="no-print space-y-6">
+      <div className="no-print space-y-4">
         {/* Card 1: Busca Automatica nos Diarios */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
-                <Sparkles className="w-3.5 h-3.5" />
-                Geração Automática com Papel Timbrado Oficial (Secretaria de Educação / CRAS)
-              </span>
-              <h2 className="text-lg font-bold mt-1">
-                Declaração de Frequência do Bolsa Família (Com Faltas)
+              <h2 className="text-base font-extrabold text-slate-900">
+                Declaração de Frequência (CRAS / Bolsa Família)
               </h2>
-              <p className="text-xs text-slate-600">
-                Digite o nome do aluno e a turma para o sistema calcular automaticamente os dias
-                letivos, comparecimentos e percentuais de Fevereiro a Dezembro diretamente do diário.
+              <p className="text-xs text-slate-500">
+                Apuração mensal de Fevereiro a Dezembro a partir dos diários de classe
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <label className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold transition cursor-pointer">
-                <ImageIcon className="w-4 h-4 text-indigo-600" />
-                Alterar Papel Timbrado
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer">
+                <ImageIcon className="w-3.5 h-3.5 text-slate-600" />
+                Timbrado
                 <input
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
@@ -569,21 +564,21 @@ export default function DeclaracaoFaltasView({
                 <button
                   type="button"
                   onClick={handleRestaurarTimbradoOriginal}
-                  className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer"
-                  title="Voltar ao papel timbrado original da Educação de Cotia"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+                  title="Restaurar timbrado original"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Timbrado Padrão
+                  Padrão
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={handleImprimirDeclaracao}
-                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-2 shadow-sm shrink-0 cursor-pointer"
+                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shrink-0"
               >
-                <Printer className="w-4 h-4" />
-                Confirmar e Imprimir / Salvar PDF
+                <Printer className="w-3.5 h-3.5" />
+                Imprimir A4
               </button>
             </div>
           </div>
@@ -656,47 +651,43 @@ export default function DeclaracaoFaltasView({
                 type="button"
                 onClick={() => executarBuscaDiario()}
                 disabled={buscando}
-                className="w-full px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50"
               >
-                <Search className="w-4 h-4" />
-                {buscando ? 'Calculando nos Diários...' : 'Buscar e Calcular nos Diários'}
+                <Search className="w-3.5 h-3.5" />
+                {buscando ? 'Buscando...' : 'Buscar Frequência'}
               </button>
             </div>
           </div>
 
           {/* Atalho de Turmas Conhecidas */}
           {turmasConhecidas.length > 0 && (
-            <div>
-              <span className="block text-[11px] font-semibold text-slate-500 mb-1.5">
-                Atalho Rápido — Filtrar por Turma Escaneada:
-              </span>
-              <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-slate-500 mr-1">Turmas:</span>
+              <button
+                type="button"
+                onClick={() => setBuscaTurma('')}
+                className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition ${
+                  !buscaTurma
+                    ? 'bg-slate-800 text-white border-slate-800'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
+                }`}
+              >
+                Todas
+              </button>
+              {turmasConhecidas.map((t) => (
                 <button
+                  key={t}
                   type="button"
-                  onClick={() => setBuscaTurma('')}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
-                    !buscaTurma
-                      ? 'bg-slate-800 text-white border-slate-800'
-                      : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
+                  onClick={() => setBuscaTurma(t)}
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition ${
+                    buscaTurma === t
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                   }`}
                 >
-                  Todas
+                  {t}
                 </button>
-                {turmasConhecidas.map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => setBuscaTurma(t)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
-                      buscaTurma === t
-                        ? 'bg-emerald-600 text-white border-emerald-600'
-                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
+              ))}
             </div>
           )}
 
@@ -740,41 +731,35 @@ export default function DeclaracaoFaltasView({
         </div>
 
         {/* Card 2: Edicao Completa dos Dados antes de Gerar */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div>
-              <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                <FileText className="w-4 h-4 text-emerald-600" />
-                1. Dados do Aluno, R.A. e Cabeçalho (Editáveis)
-              </h3>
-              <p className="text-xs text-slate-500">
-                Preencha o <strong>R.A. Nº</strong> do aluno e ajuste qualquer informação se
-                necessário. A folha A4 abaixo atualiza em tempo real.
-              </p>
-            </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+            <h3 className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
+              <FileText className="w-4 h-4 text-emerald-600" />
+              1. Dados do Aluno e Cabeçalho
+            </h3>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => handleTrocarEtapa('INFANTIL')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition ${
                   etapaEnsino === 'INFANTIL'
                     ? 'bg-purple-600 text-white border-purple-600'
                     : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                 }`}
               >
-                Educação Infantil (60%)
+                Infantil (60%)
               </button>
               <button
                 type="button"
                 onClick={() => handleTrocarEtapa('FUNDAMENTAL')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition ${
                   etapaEnsino === 'FUNDAMENTAL'
                     ? 'bg-blue-600 text-white border-blue-600'
                     : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                 }`}
               >
-                Ensino Fundamental (75%)
+                Fundamental (75%)
               </button>
             </div>
           </div>
@@ -882,79 +867,70 @@ export default function DeclaracaoFaltasView({
           </div>
 
           {/* Editor da Tabela de Meses */}
-          <div className="pt-4 border-t border-slate-100 space-y-3">
+          <div className="pt-3 border-t border-slate-100 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="font-bold text-sm text-slate-900">
-                  2. Tabela de Frequência Mensal (Fevereiro a Dezembro)
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Ao alterar <strong>Dias Letivos</strong> ou <strong>Comparecimento</strong>, a{' '}
-                  <strong>Frequência (%)</strong> e <strong>Apto á Receber</strong> são recalculados
-                  automaticamente.
-                </p>
-              </div>
+              <h3 className="font-bold text-sm text-slate-900">
+                2. Frequência Mensal (Fev–Dez)
+              </h3>
 
               {/* Atalhos para filtrar bimestre/meses ativos */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-bold text-slate-500 mr-1">
-                  Manter preenchido:
-                </span>
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-[11px] font-semibold text-slate-500 mr-1">Período:</span>
                 <button
                   type="button"
                   onClick={() => filtrarMesesAtivos('TODOS')}
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-800 cursor-pointer"
+                  className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-800"
                 >
-                  Todos do Diário
+                  Todos
                 </button>
                 <button
                   type="button"
                   onClick={() => filtrarMesesAtivos([2, 3])}
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-800 cursor-pointer"
+                  className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-800"
                 >
                   Fev/Mar
                 </button>
                 <button
                   type="button"
                   onClick={() => filtrarMesesAtivos([4, 5])}
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-800 cursor-pointer"
+                  className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-800"
                 >
                   Abr/Mai
                 </button>
                 <button
                   type="button"
                   onClick={() => filtrarMesesAtivos([6, 7])}
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-800 cursor-pointer"
+                  className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-800"
                 >
                   Jun/Jul
                 </button>
                 <button
                   type="button"
                   onClick={() => filtrarMesesAtivos([8, 9])}
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-800 cursor-pointer"
+                  className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-800"
                 >
                   Ago/Set
                 </button>
                 <button
                   type="button"
                   onClick={() => filtrarMesesAtivos([8, 9, 10])}
-                  className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-[11px] font-semibold text-amber-900 cursor-pointer"
+                  className="px-2 py-0.5 rounded-md bg-amber-100 hover:bg-amber-200 text-[11px] font-semibold text-amber-900"
                 >
-                  Ago/Set/Out
+                  Ago–Out
                 </button>
                 <button
                   type="button"
                   onClick={() => filtrarMesesAtivos([10, 11])}
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-800 cursor-pointer"
+                  className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-800"
                 >
                   Out/Nov
                 </button>
                 <button
                   type="button"
                   onClick={() => filtrarMesesAtivos('NENHUM')}
-                  className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-[11px] font-semibold text-rose-700 cursor-pointer"
+                  className="px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-[11px] font-semibold text-rose-700"
                 >
-                  Zerar Todos
+                  Zerar
                 </button>
               </div>
             </div>
@@ -1068,7 +1044,7 @@ export default function DeclaracaoFaltasView({
             <div className="lg:col-span-8 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="block text-xs font-bold text-slate-800">
-                  3. Observações da Declaração (OBS:)
+                  3. Observações (OBS:)
                 </label>
                 <div className="flex flex-wrap gap-1.5">
                   <button
@@ -1080,9 +1056,9 @@ export default function DeclaracaoFaltasView({
                       setObsDestaqueCentral('');
                       setAlinhamentoObs('CENTER');
                     }}
-                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                    className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-700"
                   >
-                    Modelo 1: Sem Justificativa / Desinteresse
+                    Sem Justificativa
                   </button>
                   <button
                     type="button"
@@ -1095,18 +1071,18 @@ export default function DeclaracaoFaltasView({
                       );
                       setAlinhamentoObs('LEFT');
                     }}
-                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                    className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-700"
                   >
-                    Modelo 2: Atestados Médicos / Declaração de Horas
+                    Com Atestado
                   </button>
                   <button
                     type="button"
                     onClick={() =>
                       setAlinhamentoObs(alinhamentoObs === 'CENTER' ? 'LEFT' : 'CENTER')
                     }
-                    className="px-2.5 py-1 rounded-lg border border-slate-300 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                    className="px-2 py-1 rounded-md border border-slate-300 text-[11px] font-semibold text-slate-700"
                   >
-                    Alinhamento: {alinhamentoObs === 'CENTER' ? 'Centralizado' : 'À Esquerda'}
+                    {alinhamentoObs === 'CENTER' ? 'Centralizado' : 'À Esquerda'}
                   </button>
                 </div>
               </div>
