@@ -27,7 +27,10 @@ import {
   Zap,
   FileText,
   Grid,
-  UserCheck
+  UserCheck,
+  ArrowLeft,
+  ArrowRight,
+  X
 } from 'lucide-react';
 import { gasApi, getGasDirectUrl, setGasDirectUrl } from './services/gasApi';
 import DeclaracaoFaltasView from './components/DeclaracaoFaltasView';
@@ -65,11 +68,9 @@ type ScreenId =
   | 'configuracoes';
 type TabCicloId =
   | 'pendencias'
-  | 'movimentacoes'
   | 'abaixoLimite'
+  | 'movimentacoes'
   | 'conferidos'
-  | 'naoEncontrados'
-  | 'revisar'
   | 'vinculos'
   | 'historico';
 
@@ -235,6 +236,19 @@ export default function App() {
   // Estado Mesa de Conferencia & Split-View Revisao
   const [activeTabCiclo, setActiveTabCiclo] = useState<TabCicloId>('pendencias');
   const [filtroBuscaTabela, setFiltroBuscaTabela] = useState<string>('');
+  const [filtroTipoPendencia, setFiltroTipoPendencia] = useState<
+    'TODAS' | 'NAO_ENCONTRADO' | 'REVISAR'
+  >('TODAS');
+  const [filtroLancadosAbaixo, setFiltroLancadosAbaixo] = useState<
+    'TODOS' | 'PENDENTES' | 'LANCADOS'
+  >('TODOS');
+  const [filtroLancadosMov, setFiltroLancadosMov] = useState<
+    'TODOS' | 'PENDENTES' | 'LANCADOS'
+  >('TODOS');
+  const [filtroStatusConferidos, setFiltroStatusConferidos] = useState<
+    'TODOS' | 'OK' | 'ABAIXO'
+  >('TODOS');
+  const [filtroBuscaVinculos, setFiltroBuscaVinculos] = useState<string>('');
   const [lancadosMap, setLancadosMap] = useState<Record<string, boolean>>(() => {
     try {
       return JSON.parse(localStorage.getItem('SBF_LANCADOS_MAP') || '{}');
@@ -244,7 +258,7 @@ export default function App() {
   });
   const [copiedNis, setCopiedNis] = useState<string>('');
 
-  // Edicao inline Abaixo do Limite
+  // Edicao inline Frequencia (Abaixo do Limite / Conferidos)
   const [editandoLinhaKey, setEditandoLinhaKey] = useState<string>('');
   const [formAjuste, setFormAjuste] = useState({
     presencasMes1: 0,
@@ -256,6 +270,10 @@ export default function App() {
 
   // Split-View Revisao Assistida
   const [alunoRevisaoSel, setAlunoRevisaoSel] = useState<any>(null);
+  const [alunoRevinculacaoOrigem, setAlunoRevinculacaoOrigem] = useState<{
+    origemTab: TabCicloId;
+    labelOrigem: string;
+  } | null>(null);
   const [buscaRevNome, setBuscaRevNome] = useState<string>('');
   const [buscaRevSerie, setBuscaRevSerie] = useState<string>('');
   const [buscaRevTurma, setBuscaRevTurma] = useState<string>('');
@@ -264,6 +282,16 @@ export default function App() {
   const [candidatosRevisao, setCandidatosRevisao] = useState<any[]>([]);
   const [candidatoSelIndex, setCandidatoSelIndex] = useState<number>(0);
   const [buscandoRevisao, setBuscandoRevisao] = useState<boolean>(false);
+  const [buscaRevRealizada, setBuscaRevRealizada] = useState<boolean>(false);
+  const [ajusteDiretoPendenciaAberto, setAjusteDiretoPendenciaAberto] = useState<boolean>(false);
+  const [formAjustePendencia, setFormAjustePendencia] = useState({
+    turma: '',
+    presencasMes1: 0,
+    faltasMes1: 0,
+    presencasMes2: 0,
+    faltasMes2: 0,
+    observacao: ''
+  });
 
   // Modal de Excecao / Movimentacao / Aluno Transferido
   const [modalMovAluno, setModalMovAluno] = useState<any>(null);
@@ -795,59 +823,242 @@ export default function App() {
     return Array.from(setTurmas).sort();
   }, [diariosRows]);
 
+  function invalidarCacheBootstrapLocal() {
+    try {
+      sessionStorage.removeItem('SBF_BOOTSTRAP_CACHE_V1');
+    } catch {
+      // ignore storage error
+    }
+  }
+
+  function obterChaveAlunoCiclo(item: any): string {
+    if (!item) return '';
+    const ordem = String(item['Ordem original'] ?? '').trim();
+    const nis = String(item['NIS Bolsa Familia'] ?? '')
+      .replace(/\D/g, '')
+      .trim();
+    const nome = String(item['Nome no Bolsa Familia'] ?? '')
+      .trim()
+      .toUpperCase();
+    const nasc = String(item['Dt. Nasc. Bolsa Familia'] ?? '').trim();
+    return [ordem, nis, nome, nasc].join('|');
+  }
+
+  function obterChaveLancado(tipo: 'MOV' | 'ABAIXO', row: any): string {
+    return `${abaCicloSelecionada || 'CICLO'}|${tipo}|${obterChaveAlunoCiclo(row)}`;
+  }
+
+  function obterChaveLancadoLegada(tipo: 'MOV' | 'ABAIXO', row: any, idx: number): string {
+    const base = row['NIS Bolsa Familia'] || row['Nome no Bolsa Familia'] || '';
+    return tipo === 'MOV' ? `MOV_${base}_${idx}` : `${base}_${idx}`;
+  }
+
+  function estaMarcadoLancado(tipo: 'MOV' | 'ABAIXO', row: any, idx: number): boolean {
+    const chaveNova = obterChaveLancado(tipo, row);
+    if (Object.prototype.hasOwnProperty.call(lancadosMap, chaveNova)) {
+      return !!lancadosMap[chaveNova];
+    }
+    const chaveLegada = obterChaveLancadoLegada(tipo, row, idx);
+    return !!lancadosMap[chaveLegada];
+  }
+
+  function alternarLancado(tipo: 'MOV' | 'ABAIXO', row: any, idx: number) {
+    const chaveNova = obterChaveLancado(tipo, row);
+    const chaveLegada = obterChaveLancadoLegada(tipo, row, idx);
+    const atual = estaMarcadoLancado(tipo, row, idx);
+    const novo = { ...lancadosMap, [chaveNova]: !atual };
+    if (Object.prototype.hasOwnProperty.call(novo, chaveLegada)) {
+      delete novo[chaveLegada];
+    }
+    setLancadosMap(novo);
+    try {
+      localStorage.setItem('SBF_LANCADOS_MAP', JSON.stringify(novo));
+    } catch {
+      // ignore storage quota
+    }
+  }
+
+  function inferirTipoMovimentacaoExistente(aluno: any): TipoMovimentacaoAluno {
+    const texto = [
+      aluno?.['Situacao do aluno'],
+      aluno?.['Status do percentual'],
+      aluno?.['Situacao do processamento'],
+      aluno?.['Observacao'],
+      aluno?.['Observacoes']
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase();
+
+    if (/PARCIAL/.test(texto)) return 'TRANSFERIDO_PARCIAL';
+    if (/REMANEJAD/.test(texto)) return 'REMANEJADO_INTERNO';
+    if (/NAO\s+PERTENCE|OUTRA\s+UE|VINCULO\s+DE\s+OUTRA/.test(texto)) {
+      return 'NAO_PERTENCE_UE';
+    }
+    if (/ABANDON|EVAS|DESIST|\bNCOM\b/.test(texto)) return 'ABANDONO_EVASAO';
+    if (/ATESTAD|MEDIC|AFASTAMENT|JUSTIFICAD/.test(texto)) return 'ATESTADO_JUSTIFICADO';
+
+    const temFrequenciaRegistrada =
+      Number(aluno?.['Presencas Mes 1'] || 0) > 0 ||
+      Number(aluno?.['Faltas Mes 1'] || 0) > 0 ||
+      Number(aluno?.['Presencas Mes 2'] || 0) > 0 ||
+      Number(aluno?.['Faltas Mes 2'] || 0) > 0;
+
+    if (/TRANSFERID/.test(texto) && temFrequenciaRegistrada) {
+      return 'TRANSFERIDO_PARCIAL';
+    }
+    return 'TRANSFERIDO_ESCOLA';
+  }
+
+  function limparTagsMovimentacaoObservacao(texto: string): string {
+    return String(texto || '')
+      .replace(/\[MOVIMENTA[ÇC][AÃ]O:[^\]]*\]\s*/gi, '')
+      .replace(/^(?:\s*[|;\-–]+\s*)+/, '')
+      .trim();
+  }
+
+  function ehCasoDadosIncompletos(aluno: any): boolean {
+    if (!aluno) return false;
+    const texto = [
+      aluno['Situacao do processamento'],
+      aluno._tipoPendencia,
+      aluno['Observacoes'],
+      aluno['Observacao']
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase();
+    return /DADOS\s+INCOMPLET|SEM\s+FREQUENCIA|FREQUENCIA\s+INCOMPLET/.test(texto);
+  }
+
+  function extrairDadosMovExistente(aluno: any) {
+    const obsBruta = String(aluno?.['Observacao'] || aluno?.['Observacoes'] || '').trim();
+    const dataDireta = String(
+      aluno?.['Data movimentacao'] ||
+        aluno?.['Data da movimentacao'] ||
+        aluno?.['Data Movimentacao'] ||
+        ''
+    ).trim();
+    const matchData =
+      obsBruta.match(
+        /\bdata(?:\s+da\s+movimenta[çc][aã]o)?:\s*([0-9]{2}\/[0-9]{2}(?:\/[0-9]{2,4})?)/i
+      ) || obsBruta.match(/\bem\s+([0-9]{2}\/[0-9]{2}\/[0-9]{2,4})/i);
+
+    const destinoDireto = String(
+      aluno?.['Escola destino'] || aluno?.['Escola Destino'] || ''
+    ).trim();
+    const matchDestino = obsBruta.match(
+      /(?:escola\s*(?:de\s*)?destino|destino|escola\s*origem):\s*([^|;\n\]]+)/i
+    );
+
+    return {
+      dataMovimentacao: dataDireta || (matchData ? matchData[1].trim() : ''),
+      escolaDestino: destinoDireto || (matchDestino ? matchDestino[1].trim() : ''),
+      observacao: limparTagsMovimentacaoObservacao(obsBruta)
+    };
+  }
+
+  function trocarAbaCiclo(novaAba: TabCicloId) {
+    setActiveTabCiclo(novaAba);
+    setEditandoLinhaKey('');
+    setFiltroBuscaTabela('');
+    if (novaAba !== 'pendencias') {
+      setAlunoRevinculacaoOrigem(null);
+    }
+    if (novaAba === 'vinculos') {
+      carregarVinculos();
+    }
+  }
+
+  function iniciarRevinculacaoEmDiario(
+    aluno: any,
+    origemTab: TabCicloId,
+    labelOrigem: string
+  ) {
+    if (!aluno) return;
+    setEditandoLinhaKey('');
+    setFiltroBuscaTabela('');
+    setAlunoRevinculacaoOrigem({ origemTab, labelOrigem });
+    setActiveTabCiclo('pendencias');
+    selecionarAlunoParaRevisao(aluno, true);
+  }
+
   const linhasPendencias: any[] = useMemo(() => {
     const naoEnc = (dadosCiclo?.visoes?.naoEncontrados?.rows || []).map((r: any) => ({
       ...r,
+      _categoriaPendencia: 'NAO_ENCONTRADO' as const,
       _tipoPendencia: 'Não encontrado'
     }));
     const rev = (dadosCiclo?.visoes?.revisar?.rows || []).map((r: any) => ({
       ...r,
+      _categoriaPendencia: 'REVISAR' as const,
       _tipoPendencia: r['Situacao do processamento'] || 'Para revisar'
     }));
     return [...naoEnc, ...rev];
   }, [dadosCiclo]);
 
-  const linhasPendenciasFiltradas: any[] = useMemo(() => {
-    if (!filtroBuscaTabela.trim()) return linhasPendencias;
-    const termo = filtroBuscaTabela.toLowerCase();
-    return linhasPendencias.filter((r) =>
-      `${r['Nome no Bolsa Familia']} ${r['NIS Bolsa Familia']}`.toLowerCase().includes(termo)
-    );
-  }, [linhasPendencias, filtroBuscaTabela]);
+  const contagemPendencias = useMemo(() => {
+    let naoEncontrados = 0;
+    let revisar = 0;
+    linhasPendencias.forEach((r) => {
+      if (r._categoriaPendencia === 'NAO_ENCONTRADO') naoEncontrados += 1;
+      else revisar += 1;
+    });
+    return { total: linhasPendencias.length, naoEncontrados, revisar };
+  }, [linhasPendencias]);
 
-  // Seleciona automaticamente o primeiro aluno pendente no Split-View
+  const linhasPendenciasFiltradas: any[] = useMemo(() => {
+    const termo = filtroBuscaTabela.trim().toLowerCase();
+    return linhasPendencias.filter((r) => {
+      if (
+        filtroTipoPendencia !== 'TODAS' &&
+        r._categoriaPendencia !== filtroTipoPendencia
+      ) {
+        return false;
+      }
+      if (!termo) return true;
+      return `${r['Nome no Bolsa Familia'] || ''} ${r['NIS Bolsa Familia'] || ''} ${r['Turma'] || ''} ${r['Observacoes'] || ''} ${r['Melhor match no diario'] || ''}`
+        .toLowerCase()
+        .includes(termo);
+    });
+  }, [linhasPendencias, filtroTipoPendencia, filtroBuscaTabela]);
+
+  // Mantem a selecao da fila de pendencias sempre sincronizada (sem interromper modo revinculacao)
   useEffect(() => {
-    if (
-      (activeTabCiclo === 'pendencias' ||
-        activeTabCiclo === 'naoEncontrados' ||
-        activeTabCiclo === 'revisar') &&
-      linhasPendenciasFiltradas.length > 0 &&
-      !alunoRevisaoSel
-    ) {
+    if (activeTabCiclo !== 'pendencias') return;
+    if (alunoRevinculacaoOrigem) return;
+
+    if (linhasPendenciasFiltradas.length === 0) {
+      if (alunoRevisaoSel) setAlunoRevisaoSel(null);
+      return;
+    }
+
+    const chaveAtual = obterChaveAlunoCiclo(alunoRevisaoSel);
+    const aindaNaFila =
+      !!chaveAtual &&
+      linhasPendenciasFiltradas.some((item) => obterChaveAlunoCiclo(item) === chaveAtual);
+
+    if (!aindaNaFila) {
       selecionarAlunoParaRevisao(linhasPendenciasFiltradas[0]);
     }
-  }, [activeTabCiclo, linhasPendenciasFiltradas, alunoRevisaoSel]);
+  }, [activeTabCiclo, linhasPendenciasFiltradas, alunoRevisaoSel, alunoRevinculacaoOrigem]);
 
   // Atalho de teclado ↑ / ↓ para navegar na Fila de Pendencias sem cliques repetitivos
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if (activeScreen !== 'conferencia') return;
-      if (
-        activeTabCiclo !== 'pendencias' &&
-        activeTabCiclo !== 'naoEncontrados' &&
-        activeTabCiclo !== 'revisar'
-      ) {
-        return;
-      }
+      if (activeScreen !== 'conferencia' || activeTabCiclo !== 'pendencias') return;
       if (modalMovAluno) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (linhasPendenciasFiltradas.length === 0) return;
 
+      const chaveAtual = obterChaveAlunoCiclo(alunoRevisaoSel);
       const idxAtual = linhasPendenciasFiltradas.findIndex(
-        (item) =>
-          alunoRevisaoSel &&
-          item['Nome no Bolsa Familia'] === alunoRevisaoSel['Nome no Bolsa Familia']
+        (item) => chaveAtual && obterChaveAlunoCiclo(item) === chaveAtual
       );
 
       if (e.key === 'ArrowDown') {
@@ -866,32 +1077,101 @@ export default function App() {
 
   function obterProximoAlunoDaFila(alunoAtual: any) {
     if (!alunoAtual || linhasPendenciasFiltradas.length <= 1) return null;
+    const chaveAtual = obterChaveAlunoCiclo(alunoAtual);
     const idx = linhasPendenciasFiltradas.findIndex(
-      (item) => item['Nome no Bolsa Familia'] === alunoAtual['Nome no Bolsa Familia']
+      (item) => obterChaveAlunoCiclo(item) === chaveAtual
     );
     if (idx >= 0 && idx + 1 < linhasPendenciasFiltradas.length) {
       return linhasPendenciasFiltradas[idx + 1];
     }
-    return linhasPendenciasFiltradas[0]?.['Nome no Bolsa Familia'] !==
-      alunoAtual['Nome no Bolsa Familia']
+    return obterChaveAlunoCiclo(linhasPendenciasFiltradas[0]) !== chaveAtual
       ? linhasPendenciasFiltradas[0]
       : null;
   }
 
-  function selecionarAlunoParaRevisao(aluno: any) {
+  function selecionarAlunoParaRevisao(aluno: any, preservarOrigem = false) {
+    if (!preservarOrigem) {
+      setAlunoRevinculacaoOrigem(null);
+    }
     setAlunoRevisaoSel(aluno);
-    setBuscaRevNome(aluno['Nome no Bolsa Familia'] || '');
+    setBuscaRevNome(aluno?.['Nome no Bolsa Familia'] || '');
     setBuscaRevSerie('');
-    setBuscaRevTurma('');
+    const turmaSugerida = String(aluno?.['Turma'] || '').trim();
+    setBuscaRevTurma(
+      turmaSugerida && !/^(-|nao\s+informad|sem\s+turma)/i.test(turmaSugerida)
+        ? turmaSugerida
+        : ''
+    );
     setBuscaRevChamada('');
-    setBuscaRevObs(aluno['Observacoes'] || '');
+    setBuscaRevObs(String(aluno?.['Observacao'] || aluno?.['Observacoes'] || ''));
     setCandidatosRevisao([]);
     setCandidatoSelIndex(0);
+    setBuscaRevRealizada(false);
+    setAjusteDiretoPendenciaAberto(false);
   }
 
-  async function handleBuscarCandidatosRevisao() {
+  function abrirAjusteDiretoPendencia(aluno: any) {
+    if (!aluno) return;
+    setFormAjustePendencia({
+      turma: String(buscaRevTurma || aluno['Turma'] || '').trim(),
+      presencasMes1: Number(aluno['Presencas Mes 1'] || 0),
+      faltasMes1: Number(aluno['Faltas Mes 1'] || 0),
+      presencasMes2: Number(aluno['Presencas Mes 2'] || 0),
+      faltasMes2: Number(aluno['Faltas Mes 2'] || 0),
+      observacao: String(aluno['Observacao'] || aluno['Observacoes'] || '').trim()
+    });
+    setAjusteDiretoPendenciaAberto(true);
+  }
+
+  async function handleSalvarAjusteDiretoPendencia() {
     if (!alunoRevisaoSel) return;
+    const origemAtiva = alunoRevinculacaoOrigem;
+    const proximo = origemAtiva ? null : obterProximoAlunoDaFila(alunoRevisaoSel);
+    setBusyMessage('Salvando ajuste direto de frequência na aba oficial do ciclo...');
+    setErrorMessage('');
+    try {
+      await gasApi.salvarAjusteFrequencia({
+        abaCiclo: abaCicloSelecionada,
+        nomeBolsa: alunoRevisaoSel['Nome no Bolsa Familia'],
+        nisBolsa: alunoRevisaoSel['NIS Bolsa Familia'] || '',
+        ordemOriginal: alunoRevisaoSel['Ordem original'] || '',
+        turma: formAjustePendencia.turma || alunoRevisaoSel['Turma'] || '',
+        presencasMes1: formAjustePendencia.presencasMes1,
+        faltasMes1: formAjustePendencia.faltasMes1,
+        presencasMes2: formAjustePendencia.presencasMes2,
+        faltasMes2: formAjustePendencia.faltasMes2,
+        observacao: formAjustePendencia.observacao
+      });
+      setAjusteDiretoPendenciaAberto(false);
+      setSuccessBanner(
+        `Frequência atualizada diretamente para ${alunoRevisaoSel['Nome no Bolsa Familia']}.`
+      );
+      invalidarCacheBootstrapLocal();
+      await recarregarDadosCiclo();
+      if (origemAtiva) {
+        setAlunoRevinculacaoOrigem(null);
+        setAlunoRevisaoSel(null);
+        setActiveTabCiclo(origemAtiva.origemTab);
+      } else if (proximo) {
+        selecionarAlunoParaRevisao(proximo);
+      } else {
+        setAlunoRevisaoSel(null);
+      }
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Erro ao salvar ajuste direto de frequência.');
+    } finally {
+      setBusyMessage('');
+    }
+  }
+
+  async function handleBuscarCandidatosRevisao(opcoes?: { limparTurma?: boolean }) {
+    if (!alunoRevisaoSel) return;
+    const turmaFiltro = opcoes?.limparTurma ? '' : buscaRevTurma.trim();
+    if (opcoes?.limparTurma) {
+      setBuscaRevTurma('');
+    }
     setBuscandoRevisao(true);
+    setBuscaRevRealizada(false);
     setErrorMessage('');
     try {
       const res = await gasApi.buscarRevisaoAssistida({
@@ -899,11 +1179,12 @@ export default function App() {
         nomeBolsa: alunoRevisaoSel['Nome no Bolsa Familia'] || '',
         nomeBusca: buscaRevNome.trim() || alunoRevisaoSel['Nome no Bolsa Familia'] || '',
         serie: buscaRevSerie.trim(),
-        turma: buscaRevTurma.trim(),
+        turma: turmaFiltro,
         numeroChamada: buscaRevChamada.trim()
       });
       setCandidatosRevisao(res?.candidatos || []);
       setCandidatoSelIndex(0);
+      setBuscaRevRealizada(true);
     } catch (err: any) {
       setErrorMessage(err?.message || 'Erro na busca assistida.');
     } finally {
@@ -914,7 +1195,8 @@ export default function App() {
   async function handleConfirmarRevisao() {
     const cand = candidatosRevisao[candidatoSelIndex];
     if (!alunoRevisaoSel || !cand) return;
-    setBusyMessage('Confirmando revisão e salvando vínculo permanente por NIS...');
+    const origemAtiva = alunoRevinculacaoOrigem;
+    setBusyMessage('Confirmando vínculo no diário e memorizando por NIS...');
     setErrorMessage('');
     try {
       await gasApi.confirmarCorrecao({
@@ -928,13 +1210,19 @@ export default function App() {
         numeroChamada: buscaRevChamada || cand.numeroChamada,
         observacao: buscaRevObs
       });
-      const proximo = obterProximoAlunoDaFila(alunoRevisaoSel);
+      const proximo = origemAtiva ? null : obterProximoAlunoDaFila(alunoRevisaoSel);
       setSuccessBanner(
-        `Aluno "${alunoRevisaoSel['Nome no Bolsa Familia']}" confirmado na turma ${cand.turma} e vínculo memorizado!`
+        `Aluno "${alunoRevisaoSel['Nome no Bolsa Familia']}" vinculado à turma ${cand.turma} e memorizado por NIS.`
       );
       setCandidatosRevisao([]);
-      await recarregarDadosCiclo();
-      if (proximo) {
+      setBuscaRevRealizada(false);
+      invalidarCacheBootstrapLocal();
+      await Promise.all([recarregarDadosCiclo(), carregarVinculos()]);
+      if (origemAtiva) {
+        setAlunoRevinculacaoOrigem(null);
+        setAlunoRevisaoSel(null);
+        setActiveTabCiclo(origemAtiva.origemTab);
+      } else if (proximo) {
         selecionarAlunoParaRevisao(proximo);
       } else {
         setAlunoRevisaoSel(null);
@@ -946,8 +1234,8 @@ export default function App() {
     }
   }
 
-  function iniciarEdicaoAbaixoLimite(row: any, idx: number) {
-    const key = `${row['NIS Bolsa Familia'] || row['Nome no Bolsa Familia']}_${idx}`;
+  function iniciarEdicaoFrequencia(row: any, prefixo = 'ABAIXO') {
+    const key = `${prefixo}|${obterChaveAlunoCiclo(row)}`;
     setEditandoLinhaKey(key);
     setFormAjuste({
       presencasMes1: Number(row['Presencas Mes 1'] || 0),
@@ -958,7 +1246,7 @@ export default function App() {
     });
   }
 
-  async function salvarEdicaoAbaixoLimite(row: any) {
+  async function salvarEdicaoFrequencia(row: any) {
     setBusyMessage('Salvando ajuste de frequência na aba oficial do ciclo...');
     setErrorMessage('');
     try {
@@ -976,6 +1264,7 @@ export default function App() {
       });
       setEditandoLinhaKey('');
       setSuccessBanner(`Frequência atualizada para ${row['Nome no Bolsa Familia']}.`);
+      invalidarCacheBootstrapLocal();
       await recarregarDadosCiclo();
     } catch (err: any) {
       setErrorMessage(err?.message || 'Erro ao salvar ajuste de frequência.');
@@ -986,23 +1275,33 @@ export default function App() {
 
   function abrirModalMovimentacao(aluno: any) {
     if (!aluno) return;
+    const tipoDetectado = inferirTipoMovimentacaoExistente(aluno);
+    const dadosExistentes = extrairDadosMovExistente(aluno);
     setModalMovAluno(aluno);
     setFormMov({
-      tipoMovimentacao: 'TRANSFERIDO_ESCOLA',
-      dataMovimentacao: '',
-      escolaDestino: '',
+      tipoMovimentacao: tipoDetectado,
+      dataMovimentacao: dadosExistentes.dataMovimentacao,
+      escolaDestino: dadosExistentes.escolaDestino,
       turma: String(aluno['Turma'] || ''),
       presencasMes1: Number(aluno['Presencas Mes 1'] || 0),
       faltasMes1: Number(aluno['Faltas Mes 1'] || 0),
       presencasMes2: Number(aluno['Presencas Mes 2'] || 0),
       faltasMes2: Number(aluno['Faltas Mes 2'] || 0),
-      observacao: String(aluno['Observacao'] || aluno['Observacoes'] || ''),
+      observacao: dadosExistentes.observacao,
       memorizarVinculoNis: Boolean(aluno['NIS Bolsa Familia'])
     });
   }
 
   async function handleSalvarMovimentacao() {
     if (!modalMovAluno) return;
+    const chaveModal = obterChaveAlunoCiclo(modalMovAluno);
+    const estavaNaFilaPendencias =
+      activeTabCiclo === 'pendencias' &&
+      !alunoRevinculacaoOrigem &&
+      linhasPendenciasFiltradas.some((item) => obterChaveAlunoCiclo(item) === chaveModal);
+    const origemAtiva = alunoRevinculacaoOrigem;
+    const proximo = estavaNaFilaPendencias ? obterProximoAlunoDaFila(modalMovAluno) : null;
+
     setBusyMessage('Registrando movimentação / exceção escolar na aba oficial do ciclo...');
     setErrorMessage('');
     try {
@@ -1019,22 +1318,28 @@ export default function App() {
         faltasMes1: formMov.faltasMes1,
         presencasMes2: formMov.presencasMes2,
         faltasMes2: formMov.faltasMes2,
-        observacao: formMov.observacao,
+        observacao: limparTagsMovimentacaoObservacao(formMov.observacao),
         memorizarVinculoNis: formMov.memorizarVinculoNis
       });
-      const proximo = obterProximoAlunoDaFila(modalMovAluno);
       setModalMovAluno(null);
       setSuccessBanner(
-        `Exceção "${res?.rotuloMovimentacao || formMov.tipoMovimentacao}" registrada para ${modalMovAluno['Nome no Bolsa Familia']}!`
+        `Exceção "${res?.rotuloMovimentacao || formMov.tipoMovimentacao}" salva para ${modalMovAluno['Nome no Bolsa Familia']}.`
       );
+      invalidarCacheBootstrapLocal();
       await recarregarDadosCiclo();
-      if (proximo) {
-        selecionarAlunoParaRevisao(proximo);
-      } else {
-        setAlunoRevisaoSel(null);
-      }
       if (formMov.memorizarVinculoNis) {
         await carregarVinculos();
+      }
+      if (origemAtiva) {
+        setAlunoRevinculacaoOrigem(null);
+        setAlunoRevisaoSel(null);
+        setActiveTabCiclo(origemAtiva.origemTab);
+      } else if (estavaNaFilaPendencias) {
+        if (proximo) {
+          selecionarAlunoParaRevisao(proximo);
+        } else {
+          setAlunoRevisaoSel(null);
+        }
       }
     } catch (err: any) {
       setErrorMessage(err?.message || 'Erro ao registrar movimentação escolar.');
@@ -1044,6 +1349,13 @@ export default function App() {
   }
 
   async function handleAprovarLista() {
+    if (linhasPendencias.length > 0) {
+      const continuar = window.confirm(
+        `Ainda existem ${linhasPendencias.length} aluno(s) em Pendências neste ciclo.\n\nDeseja aprovar e gerar a planilha oficial mesmo assim?`
+      );
+      if (!continuar) return;
+    }
+
     const obs = window.prompt(
       'Observação opcional para registrar na planilha de Lista Aprovada:',
       `Conferência concluída — ${abaCicloSelecionada}`
@@ -1063,18 +1375,13 @@ export default function App() {
       if (res?.url) {
         window.open(res.url, '_blank');
       }
+      invalidarCacheBootstrapLocal();
       await recarregarDadosCiclo();
     } catch (err: any) {
       setErrorMessage(err?.message || 'Falha ao aprovar lista.');
     } finally {
       setBusyMessage('');
     }
-  }
-
-  function toggleLancado(chave: string) {
-    const novo = { ...lancadosMap, [chave]: !lancadosMap[chave] };
-    setLancadosMap(novo);
-    localStorage.setItem('SBF_LANCADOS_MAP', JSON.stringify(novo));
   }
 
   function copiarTexto(texto: string, id: string) {
@@ -1088,6 +1395,82 @@ export default function App() {
   const mesesCiclo = dadosCiclo?.mesesCicloAtual || { mes1: 'Mês 1', mes2: 'Mês 2' };
   const ciclosRegistrados = dadosCiclo?.ciclosRegistrados || [];
   const listasAprovadas = dadosCiclo?.listasAprovadas || [];
+  const totalPendenciasResumo =
+    contagemPendencias.total > 0
+      ? contagemPendencias.total
+      : Number(resumo.pendencias) ||
+        Number(resumo.naoEncontrados || 0) + Number(resumo.revisar || 0);
+
+  const abaixoLimiteRows: any[] = dadosCiclo?.visoes?.abaixoLimite?.rows || [];
+  const movimentacoesRows: any[] = dadosCiclo?.visoes?.movimentacoes?.rows || [];
+  const conferidosRows: any[] = dadosCiclo?.visoes?.geral?.rows || [];
+
+  const resumoLancamentoAbaixo = useMemo(() => {
+    let lancados = 0;
+    abaixoLimiteRows.forEach((row, idx) => {
+      if (estaMarcadoLancado('ABAIXO', row, idx)) lancados += 1;
+    });
+    return { total: abaixoLimiteRows.length, lancados, pendentes: abaixoLimiteRows.length - lancados };
+  }, [abaixoLimiteRows, lancadosMap, abaCicloSelecionada]);
+
+  const resumoLancamentoMov = useMemo(() => {
+    let lancados = 0;
+    movimentacoesRows.forEach((row, idx) => {
+      if (estaMarcadoLancado('MOV', row, idx)) lancados += 1;
+    });
+    return { total: movimentacoesRows.length, lancados, pendentes: movimentacoesRows.length - lancados };
+  }, [movimentacoesRows, lancadosMap, abaCicloSelecionada]);
+
+  const abaixoLimiteFiltrados = useMemo(() => {
+    const termo = filtroBuscaTabela.trim().toLowerCase();
+    return abaixoLimiteRows
+      .map((row, idx) => ({ row, idx, lancado: estaMarcadoLancado('ABAIXO', row, idx) }))
+      .filter(({ row, lancado }) => {
+        if (filtroLancadosAbaixo === 'PENDENTES' && lancado) return false;
+        if (filtroLancadosAbaixo === 'LANCADOS' && !lancado) return false;
+        if (!termo) return true;
+        return `${row['Nome no Bolsa Familia'] || ''} ${row['NIS Bolsa Familia'] || ''} ${row['Turma'] || ''} ${row['Observacao'] || ''} ${row['Observacoes'] || ''} ${row['Situacao do aluno'] || ''}`
+          .toLowerCase()
+          .includes(termo);
+      });
+  }, [abaixoLimiteRows, filtroBuscaTabela, filtroLancadosAbaixo, lancadosMap, abaCicloSelecionada]);
+
+  const movimentacoesFiltradas = useMemo(() => {
+    const termo = filtroBuscaTabela.trim().toLowerCase();
+    return movimentacoesRows
+      .map((row, idx) => ({ row, idx, lancado: estaMarcadoLancado('MOV', row, idx) }))
+      .filter(({ row, lancado }) => {
+        if (filtroLancadosMov === 'PENDENTES' && lancado) return false;
+        if (filtroLancadosMov === 'LANCADOS' && !lancado) return false;
+        if (!termo) return true;
+        return `${row['Nome no Bolsa Familia'] || ''} ${row['NIS Bolsa Familia'] || ''} ${row['Turma'] || ''} ${row['Situacao do aluno'] || ''} ${row['Status do percentual'] || ''} ${row['Observacao'] || ''} ${row['Observacoes'] || ''}`
+          .toLowerCase()
+          .includes(termo);
+      });
+  }, [movimentacoesRows, filtroBuscaTabela, filtroLancadosMov, lancadosMap, abaCicloSelecionada]);
+
+  const conferidosFiltrados = useMemo(() => {
+    const termo = filtroBuscaTabela.trim().toLowerCase();
+    return conferidosRows.filter((row) => {
+      const isAbaixo = row['Status do percentual'] === 'Abaixo do limite';
+      if (filtroStatusConferidos === 'ABAIXO' && !isAbaixo) return false;
+      if (filtroStatusConferidos === 'OK' && isAbaixo) return false;
+      if (!termo) return true;
+      return `${row['Nome no Bolsa Familia'] || ''} ${row['NIS Bolsa Familia'] || ''} ${row['Turma'] || ''} ${row['Status do percentual'] || ''}`
+        .toLowerCase()
+        .includes(termo);
+    });
+  }, [conferidosRows, filtroBuscaTabela, filtroStatusConferidos]);
+
+  const vinculosFiltrados = useMemo(() => {
+    const termo = filtroBuscaVinculos.trim().toLowerCase();
+    if (!termo) return vinculos;
+    return vinculos.filter((v) =>
+      `${v.nis || ''} ${v.nomeBolsa || ''} ${v.nomeDiario || ''} ${v.turma || ''}`
+        .toLowerCase()
+        .includes(termo)
+    );
+  }, [vinculos, filtroBuscaVinculos]);
 
   const escolaAtiva = dadosCiclo?.escolaAtiva || config?.escolaAtiva || {
     id: 'ESCOLA_PADRAO',
@@ -1188,9 +1571,9 @@ export default function App() {
                 Bolsa Família
               </span>
               <div className="flex items-center gap-1.5">
-                {(resumo.pendencias || 0) > 0 && (
+                {totalPendenciasResumo > 0 && (
                   <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-amber-400 text-slate-950 font-extrabold">
-                    {resumo.pendencias}
+                    {totalPendenciasResumo}
                   </span>
                 )}
                 <ChevronDown
@@ -1254,9 +1637,9 @@ export default function App() {
                     <ClipboardCheck className="w-3.5 h-3.5" />
                     Conferência
                   </span>
-                  {(resumo.pendencias || 0) > 0 && (
+                  {totalPendenciasResumo > 0 && (
                     <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-amber-500 text-slate-950 font-bold">
-                      {resumo.pendencias}
+                      {totalPendenciasResumo}
                     </span>
                   )}
                 </button>
@@ -1988,9 +2371,9 @@ export default function App() {
                 >
                   <ClipboardCheck className="w-3.5 h-3.5" />
                   Conferência
-                  {(resumo.pendencias || 0) > 0 && (
+                  {totalPendenciasResumo > 0 && (
                     <span className="px-1.5 py-0.2 rounded-full bg-amber-400 text-slate-950 text-[10px] font-bold">
-                      {resumo.pendencias}
+                      {totalPendenciasResumo}
                     </span>
                   )}
                 </button>
@@ -2151,7 +2534,7 @@ export default function App() {
 
                 <div
                   onClick={() => {
-                    setActiveTabCiclo('abaixoLimite');
+                    trocarAbaCiclo('abaixoLimite');
                     setActiveScreen('conferencia');
                   }}
                   className="bg-white p-3.5 rounded-xl border border-rose-200 cursor-pointer hover:bg-rose-50/40 transition"
@@ -2165,23 +2548,24 @@ export default function App() {
 
                 <div
                   onClick={() => {
-                    setActiveTabCiclo('pendencias');
+                    trocarAbaCiclo('pendencias');
                     setActiveScreen('conferencia');
                   }}
                   className="bg-white p-3.5 rounded-xl border border-amber-200 cursor-pointer hover:bg-amber-50/40 transition"
                 >
                   <span className="text-[11px] font-semibold text-amber-700">Pendências</span>
                   <div className="text-xl font-bold text-amber-700 mt-0.5">
-                    {resumo.pendencias || 0}
+                    {totalPendenciasResumo}
                   </div>
                   <span className="text-[11px] text-amber-600">
-                    {resumo.naoEncontrados || 0} não enc. • {resumo.revisar || 0} revisar
+                    {contagemPendencias.naoEncontrados || resumo.naoEncontrados || 0} não enc. •{' '}
+                    {contagemPendencias.revisar || resumo.revisar || 0} revisar
                   </span>
                 </div>
 
                 <div
                   onClick={() => {
-                    setActiveTabCiclo('movimentacoes');
+                    trocarAbaCiclo('movimentacoes');
                     setActiveScreen('conferencia');
                   }}
                   className="bg-white p-3.5 rounded-xl border border-indigo-200 cursor-pointer hover:bg-indigo-50/40 transition"
@@ -2637,135 +3021,288 @@ export default function App() {
           ================================================================ */}
           {activeScreen === 'conferencia' && (
             <div className="space-y-4">
-              {/* Barra de Subtelas do Ciclo e Acoes Globais */}
-              <div className="bg-white rounded-xl border border-slate-200 p-2.5 flex flex-wrap items-center justify-between gap-2 no-print">
-                <div className="flex flex-wrap gap-1">
-                  {(
-                    [
-                      { id: 'pendencias', label: 'Pendências', count: resumo.pendencias || 0 },
-                      {
-                        id: 'movimentacoes',
-                        label: 'Movimentações',
-                        count:
-                          resumo.movimentacoes ||
-                          dadosCiclo?.visoes?.movimentacoes?.rows?.length ||
-                          0
-                      },
-                      { id: 'abaixoLimite', label: 'Abaixo Limite', count: resumo.abaixoLimite || 0 },
-                      { id: 'conferidos', label: 'Conferidos', count: resumo.encontrados || 0 },
-                      { id: 'naoEncontrados', label: 'Não Encontrados', count: resumo.naoEncontrados || 0 },
-                      { id: 'revisar', label: 'Revisar', count: resumo.revisar || 0 },
-                      { id: 'vinculos', label: 'Vínculos NIS', count: vinculos.length },
-                      { id: 'historico', label: 'Histórico', count: dadosCiclo?.visoes?.historico?.total || 0 }
-                    ] as { id: TabCicloId; label: string; count: number }[]
-                  ).map((t) => (
-                    <button
-                      key={t.id}
-                      onClick={() => {
-                        setActiveTabCiclo(t.id);
-                        if (t.id === 'vinculos') carregarVinculos();
-                      }}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition ${
-                        activeTabCiclo === t.id
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                      }`}
-                    >
-                      <span>{t.label}</span>
-                      <span
-                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                          activeTabCiclo === t.id ? 'bg-slate-700 text-white' : 'bg-white text-slate-700'
-                        }`}
-                      >
-                        {t.count}
+              {/* Cabecalho do Ciclo + Barra de Fluxo Reorganizada */}
+              <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-2.5 no-print">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-bold text-slate-900">
+                      {dadosCiclo?.cicloBolsaAtual?.rotulo || abaCicloSelecionada || 'Ciclo Ativo'}
+                    </span>
+                    <span className="text-slate-300">•</span>
+                    <span className="text-slate-600">
+                      <strong className="text-slate-900">{conferidosRows.length}</strong> de{' '}
+                      <strong className="text-slate-900">{resumo.total || 0}</strong> conferidos
+                    </span>
+                    {contagemPendencias.total > 0 ? (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold text-[11px]">
+                        {contagemPendencias.total} pendente{contagemPendencias.total > 1 ? 's' : ''}
                       </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold text-[11px] inline-flex items-center gap-1">
+                        <Check className="w-3 h-3" /> Sem pendências
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (activeTabCiclo === 'movimentacoes' || activeTabCiclo === 'abaixoLimite') {
+                          setTimeout(() => window.print(), 100);
+                        } else {
+                          trocarAbaCiclo('abaixoLimite');
+                          setTimeout(() => window.print(), 150);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1.5"
+                      title={
+                        activeTabCiclo === 'movimentacoes'
+                          ? 'Imprimir lista de Movimentações'
+                          : 'Imprimir lista Abaixo do Limite'
+                      }
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      Imprimir
                     </button>
-                  ))}
+
+                    <button
+                      type="button"
+                      onClick={handleAprovarLista}
+                      disabled={!!busyMessage}
+                      className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Aprovar Ciclo
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => {
-                      setActiveTabCiclo('abaixoLimite');
-                      setTimeout(() => window.print(), 150);
-                    }}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1.5"
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                    Imprimir
-                  </button>
+                {/* Abas de Fluxo Principal + Abas de Apoio */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        {
+                          id: 'pendencias',
+                          label: 'Pendências',
+                          count: contagemPendencias.total,
+                          tone: contagemPendencias.total > 0 ? 'amber' : 'emerald'
+                        },
+                        {
+                          id: 'abaixoLimite',
+                          label: 'Abaixo do Limite',
+                          count: abaixoLimiteRows.length,
+                          tone: abaixoLimiteRows.length > 0 ? 'rose' : 'slate'
+                        },
+                        {
+                          id: 'movimentacoes',
+                          label: 'Movimentações',
+                          count: movimentacoesRows.length,
+                          tone: movimentacoesRows.length > 0 ? 'indigo' : 'slate'
+                        },
+                        {
+                          id: 'conferidos',
+                          label: 'Conferidos',
+                          count: conferidosRows.length,
+                          tone: 'slate'
+                        }
+                      ] as {
+                        id: TabCicloId;
+                        label: string;
+                        count: number;
+                        tone: 'amber' | 'emerald' | 'rose' | 'indigo' | 'slate';
+                      }[]
+                    ).map((t) => {
+                      const ativa = activeTabCiclo === t.id;
+                      const badgeTone = ativa
+                        ? 'bg-white/20 text-white'
+                        : t.tone === 'amber'
+                          ? 'bg-amber-100 text-amber-800'
+                          : t.tone === 'rose'
+                            ? 'bg-rose-100 text-rose-800'
+                            : t.tone === 'indigo'
+                              ? 'bg-indigo-100 text-indigo-800'
+                              : t.tone === 'emerald'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-white text-slate-700';
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => trocarAbaCiclo(t.id)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition ${
+                            ativa
+                              ? 'bg-slate-900 text-white shadow-xs'
+                              : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                          }`}
+                        >
+                          <span>{t.label}</span>
+                          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${badgeTone}`}>
+                            {t.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                  <button
-                    onClick={handleAprovarLista}
-                    disabled={!!busyMessage}
-                    className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Aprovar Ciclo
-                  </button>
+                  <div className="flex items-center gap-1.5 sm:pl-2 sm:border-l sm:border-slate-200">
+                    {(
+                      [
+                        { id: 'vinculos', label: 'Vínculos NIS', count: vinculos.length },
+                        {
+                          id: 'historico',
+                          label: 'Histórico',
+                          count:
+                            dadosCiclo?.visoes?.historico?.total ||
+                            dadosCiclo?.visoes?.historico?.rows?.length ||
+                            0
+                        }
+                      ] as { id: TabCicloId; label: string; count: number }[]
+                    ).map((t) => {
+                      const ativa = activeTabCiclo === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => trocarAbaCiclo(t.id)}
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition ${
+                            ativa
+                              ? 'bg-slate-800 text-white'
+                              : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200'
+                          }`}
+                        >
+                          <span>{t.label}</span>
+                          <span
+                            className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                              ativa ? 'bg-slate-600 text-white' : 'bg-slate-200/70 text-slate-700'
+                            }`}
+                          >
+                            {t.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
               {/* ============================================================
-                  SUBTELA: PENDENCIAS / NAO ENCONTRADOS / REVISAR (SPLIT-VIEW Prompt 6)
+                  SUBTELA 1: PENDENCIAS (UNIFICADA COM FILTRO INTERNO + SPLIT-VIEW)
               ============================================================ */}
-              {(activeTabCiclo === 'pendencias' ||
-                activeTabCiclo === 'naoEncontrados' ||
-                activeTabCiclo === 'revisar') && (
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 no-print">
-                  {/* Coluna Esquerda (5 cols): Fila de Alunos Pendentes */}
-                  <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 flex flex-col max-h-[72vh]">
-                    <div className="p-4 border-b border-slate-100 space-y-2">
+              {activeTabCiclo === 'pendencias' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 no-print">
+                  {/* Coluna Esquerda (5 cols): Fila Unificada com Filtro Interno */}
+                  <div className="lg:col-span-5 bg-white rounded-xl border border-slate-200 flex flex-col max-h-[72vh]">
+                    <div className="p-3.5 border-b border-slate-100 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <h3 className="font-bold text-sm">
-                          Fila de Resolução ({linhasPendenciasFiltradas.length})
+                        <h3 className="font-bold text-sm text-slate-900">
+                          Fila de Pendências ({linhasPendenciasFiltradas.length})
                         </h3>
-                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                          ↑ ↓ Teclado • Avanço Automático
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                          ↑ ↓ Navegar
                         </span>
                       </div>
+
+                      {/* Filtro interno que substitui as abas redundantes */}
+                      <div className="flex flex-wrap gap-1">
+                        {(
+                          [
+                            { id: 'TODAS', label: 'Todas', count: contagemPendencias.total },
+                            {
+                              id: 'NAO_ENCONTRADO',
+                              label: 'Não encontrados',
+                              count: contagemPendencias.naoEncontrados
+                            },
+                            {
+                              id: 'REVISAR',
+                              label: 'Para revisar',
+                              count: contagemPendencias.revisar
+                            }
+                          ] as const
+                        ).map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setFiltroTipoPendencia(f.id)}
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition flex items-center gap-1 ${
+                              filtroTipoPendencia === f.id
+                                ? 'bg-slate-900 text-white'
+                                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            <span>{f.label}</span>
+                            <span className="opacity-80">({f.count})</span>
+                          </button>
+                        ))}
+                      </div>
+
                       <div className="relative">
-                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                         <input
                           type="text"
                           value={filtroBuscaTabela}
                           onChange={(e) => setFiltroBuscaTabela(e.target.value)}
-                          placeholder="Filtrar aluno por nome ou NIS..."
-                          className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 text-xs"
+                          placeholder="Filtrar por nome, NIS ou turma..."
+                          className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs"
                         />
+                        {filtroBuscaTabela && (
+                          <button
+                            type="button"
+                            onClick={() => setFiltroBuscaTabela('')}
+                            className="absolute right-2 top-2 text-slate-400 hover:text-slate-700"
+                            title="Limpar busca"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
 
                     <div className="divide-y divide-slate-100 overflow-y-auto flex-1">
                       {linhasPendenciasFiltradas.map((item, idx) => {
+                        const chaveItem = obterChaveAlunoCiclo(item);
                         const selecionado =
-                          alunoRevisaoSel &&
-                          alunoRevisaoSel['Nome no Bolsa Familia'] ===
-                            item['Nome no Bolsa Familia'];
+                          !alunoRevinculacaoOrigem &&
+                          !!alunoRevisaoSel &&
+                          obterChaveAlunoCiclo(alunoRevisaoSel) === chaveItem;
+                        const isNaoEnc = item._categoriaPendencia === 'NAO_ENCONTRADO';
                         return (
                           <div
-                            key={idx}
+                            key={`${chaveItem}_${idx}`}
                             onClick={() => selecionarAlunoParaRevisao(item)}
-                            className={`p-3.5 cursor-pointer transition ${
+                            className={`p-3 cursor-pointer transition ${
                               selecionado
                                 ? 'bg-emerald-50 border-l-4 border-emerald-600'
                                 : 'hover:bg-slate-50'
                             }`}
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <div className="font-bold text-xs text-slate-900">
+                              <div className="font-bold text-xs text-slate-900 leading-snug">
                                 {item['Nome no Bolsa Familia']}
                               </div>
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 shrink-0">
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                                  isNaoEnc
+                                    ? 'bg-rose-100 text-rose-800'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}
+                              >
                                 {item._tipoPendencia}
                               </span>
                             </div>
                             <div className="text-[11px] text-slate-500 mt-1 flex flex-wrap gap-x-3">
                               <span>NIS: {item['NIS Bolsa Familia'] || '-'}</span>
                               <span>Nasc.: {item['Dt. Nasc. Bolsa Familia'] || '-'}</span>
+                              {item['Turma'] && <span>Turma: {item['Turma']}</span>}
                             </div>
+                            {item['Melhor match no diario'] && (
+                              <div className="text-[11px] text-indigo-700 mt-1 truncate">
+                                Sugestão: {item['Melhor match no diario']}
+                              </div>
+                            )}
                             {item['Observacoes'] && (
-                              <div className="text-[11px] text-slate-600 mt-1 line-clamp-2">
+                              <div className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">
                                 {item['Observacoes']}
                               </div>
                             )}
@@ -2774,8 +3311,67 @@ export default function App() {
                       })}
 
                       {linhasPendenciasFiltradas.length === 0 && (
-                        <div className="p-8 text-center text-sm text-emerald-700 font-semibold">
-                          Nenhuma pendência de aluno neste ciclo!
+                        <div className="p-6 text-center space-y-3">
+                          {contagemPendencias.total === 0 ? (
+                            <>
+                              <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+                                <CheckCircle2 className="w-5 h-5" />
+                              </div>
+                              <div className="space-y-1">
+                                <div className="text-sm font-bold text-emerald-800">
+                                  Todas as pendências foram resolvidas!
+                                </div>
+                                <div className="text-xs text-slate-500">
+                                  Siga para a próxima etapa da conferência:
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap justify-center gap-2 pt-1">
+                                {abaixoLimiteRows.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => trocarAbaCiclo('abaixoLimite')}
+                                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+                                  >
+                                    Abaixo do Limite ({abaixoLimiteRows.length})
+                                    <ArrowRight className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                                {movimentacoesRows.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => trocarAbaCiclo('movimentacoes')}
+                                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+                                  >
+                                    Movimentações ({movimentacoesRows.length})
+                                    <ArrowRight className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => trocarAbaCiclo('conferidos')}
+                                  className="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold"
+                                >
+                                  Ver Conferidos ({conferidosRows.length})
+                                </button>
+                              </div>
+                            </>
+                          ) : (
+                            <div className="space-y-2 py-4">
+                              <div className="text-xs text-slate-500">
+                                Nenhum aluno pendente corresponde ao filtro atual.
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFiltroTipoPendencia('TODAS');
+                                  setFiltroBuscaTabela('');
+                                }}
+                                className="px-3 py-1 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                              >
+                                Limpar filtros
+                              </button>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -2783,118 +3379,400 @@ export default function App() {
 
                   {/* Coluna Direita (7 cols): Mesa de Revisao Assistida Lado a Lado */}
                   <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-                    <h3 className="font-bold text-sm border-b border-slate-100 pb-2">
-                      Localizar Aluno nos Diários
-                    </h3>
-
-                    {!alunoRevisaoSel ? (
-                      <div className="py-10 text-center text-xs text-slate-400">
-                        Selecione um aluno na fila à esquerda.
+                    {alunoRevinculacaoOrigem && (
+                      <div className="p-2.5 rounded-lg bg-indigo-50 border border-indigo-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-indigo-900 font-semibold">
+                          Revinculando aluno vindo de {alunoRevinculacaoOrigem.labelOrigem} — localize no diário e confirme o vínculo.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => trocarAbaCiclo(alunoRevinculacaoOrigem.origemTab)}
+                          className="px-2.5 py-1 rounded-md bg-white border border-indigo-300 hover:bg-indigo-100 text-indigo-800 font-semibold inline-flex items-center gap-1"
+                        >
+                          <ArrowLeft className="w-3 h-3" />
+                          Voltar
+                        </button>
                       </div>
-                    ) : (
-                      <>
-                        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs flex flex-wrap items-center justify-between gap-2">
-                          <div className="space-y-0.5">
-                            <div className="font-bold text-sm text-slate-900">
-                              {alunoRevisaoSel['Nome no Bolsa Familia']}
-                            </div>
-                            <div className="text-slate-600 flex flex-wrap gap-3">
-                              <span>
-                                <strong>NIS:</strong> {alunoRevisaoSel['NIS Bolsa Familia'] || '-'}
-                              </span>
-                              <span>
-                                <strong>Nasc.:</strong>{' '}
-                                {alunoRevisaoSel['Dt. Nasc. Bolsa Familia'] || '-'}
-                              </span>
-                              <span>
-                                <strong>Resp.:</strong>{' '}
-                                {alunoRevisaoSel['Responsavel familiar Bolsa Familia'] || '-'}
-                              </span>
-                            </div>
-                          </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                      <h3 className="font-bold text-sm text-slate-900">
+                        Localizar Aluno nos Diários
+                      </h3>
+                      {alunoRevisaoSel && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              ajusteDiretoPendenciaAberto
+                                ? setAjusteDiretoPendenciaAberto(false)
+                                : abrirAjusteDiretoPendencia(alunoRevisaoSel)
+                            }
+                            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition ${
+                              ajusteDiretoPendenciaAberto
+                                ? 'bg-slate-900 text-white'
+                                : ehCasoDadosIncompletos(alunoRevisaoSel)
+                                  ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                                  : 'border border-slate-300 hover:bg-slate-50 text-slate-700'
+                            }`}
+                            title="Preencher presenças e faltas diretamente (ideal para Dados incompletos)"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            Ajustar P/F
+                          </button>
                           <button
                             type="button"
                             onClick={() => abrirModalMovimentacao(alunoRevisaoSel)}
-                            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shrink-0"
+                            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
                           >
-                            Registrar Exceção
+                            Transferido / Exceção
                           </button>
                         </div>
+                      )}
+                    </div>
 
-                        {turmasConhecidas.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
-                            {turmasConhecidas.map((t) => (
-                              <button
-                                key={t}
-                                type="button"
-                                onClick={() => setBuscaRevTurma(t)}
-                                className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition ${
-                                  buscaRevTurma === t
-                                    ? 'bg-emerald-600 text-white border-emerald-600'
-                                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    {!alunoRevisaoSel ? (
+                      <div className="py-12 text-center text-xs text-slate-400">
+                        {contagemPendencias.total === 0
+                          ? 'Nenhuma pendência para revisar. Você já pode conferir as demais abas ou aprovar o ciclo.'
+                          : 'Selecione um aluno na fila à esquerda.'}
+                      </div>
+                    ) : (
+                      <>
+                        {/* Cartao do Aluno Selecionado */}
+                        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="font-bold text-sm text-slate-900">
+                              {alunoRevisaoSel['Nome no Bolsa Familia']}
+                            </div>
+                            {alunoRevisaoSel._tipoPendencia && (
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                  alunoRevisaoSel._categoriaPendencia === 'NAO_ENCONTRADO'
+                                    ? 'bg-rose-100 text-rose-800'
+                                    : 'bg-amber-100 text-amber-800'
                                 }`}
                               >
-                                {t}
+                                {alunoRevisaoSel._tipoPendencia}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span className="inline-flex items-center gap-1.5">
+                              <strong>NIS:</strong>{' '}
+                              <span className="font-mono">
+                                {alunoRevisaoSel['NIS Bolsa Familia'] || '-'}
+                              </span>
+                              {alunoRevisaoSel['NIS Bolsa Familia'] && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    copiarTexto(
+                                      alunoRevisaoSel['NIS Bolsa Familia'],
+                                      `REV_${obterChaveAlunoCiclo(alunoRevisaoSel)}`
+                                    )
+                                  }
+                                  className="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 inline-flex items-center gap-1 text-[10px]"
+                                >
+                                  {copiedNis === `REV_${obterChaveAlunoCiclo(alunoRevisaoSel)}` ? (
+                                    <>
+                                      <Check className="w-3 h-3 text-emerald-600" /> Copiado
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="w-3 h-3" /> Copiar
+                                    </>
+                                  )}
+                                </button>
+                              )}
+                            </span>
+                            <span>
+                              <strong>Nasc.:</strong>{' '}
+                              {alunoRevisaoSel['Dt. Nasc. Bolsa Familia'] || '-'}
+                            </span>
+                            <span>
+                              <strong>Resp.:</strong>{' '}
+                              {alunoRevisaoSel['Responsavel familiar Bolsa Familia'] || '-'}
+                            </span>
+                          </div>
+                          {(alunoRevisaoSel['Melhor match no diario'] ||
+                            alunoRevisaoSel['Observacoes']) && (
+                            <div className="pt-1.5 mt-1 border-t border-slate-200/80 text-[11px] text-slate-600 flex flex-wrap gap-x-4 gap-y-0.5">
+                              {alunoRevisaoSel['Melhor match no diario'] && (
+                                <span className="text-indigo-700 font-medium">
+                                  Sugestão do sistema: {alunoRevisaoSel['Melhor match no diario']}
+                                </span>
+                              )}
+                              {alunoRevisaoSel['Observacoes'] && (
+                                <span>Obs.: {alunoRevisaoSel['Observacoes']}</span>
+                              )}
+                            </div>
+                          )}
+
+                          {ehCasoDadosIncompletos(alunoRevisaoSel) && !ajusteDiretoPendenciaAberto && (
+                            <div className="pt-1.5 mt-1 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-blue-800">
+                              <span>
+                                <strong>Dados incompletos:</strong> você pode lançar P/F direto aqui
+                                ou buscar em outro diário abaixo.
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => abrirAjusteDiretoPendencia(alunoRevisaoSel)}
+                                className="px-2 py-0.5 rounded bg-blue-100 hover:bg-blue-200 text-blue-900 font-semibold"
+                              >
+                                Abrir Ajuste P/F
                               </button>
-                            ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Ajuste Direto de P/F (ideal para Dados Incompletos) */}
+                        {ajusteDiretoPendenciaAberto && (
+                          <div className="p-3.5 rounded-lg bg-blue-50/70 border border-blue-200 space-y-2.5 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-blue-950">
+                                Ajuste Direto de Frequência (P/F)
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setAjusteDiretoPendenciaAberto(false)}
+                                className="text-[11px] font-semibold text-slate-500 hover:text-slate-800"
+                              >
+                                Fechar ✕
+                              </button>
+                            </div>
+
+                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                              <div className="col-span-2 sm:col-span-1">
+                                <label className="block text-[11px] font-semibold text-slate-700 mb-0.5">
+                                  Turma
+                                </label>
+                                <input
+                                  type="text"
+                                  value={formAjustePendencia.turma}
+                                  onChange={(e) =>
+                                    setFormAjustePendencia({
+                                      ...formAjustePendencia,
+                                      turma: e.target.value
+                                    })
+                                  }
+                                  placeholder="Ex: 3º ANO A"
+                                  className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] text-slate-600 mb-0.5">
+                                  Pres. ({mesesCiclo.mes1})
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={formAjustePendencia.presencasMes1}
+                                  onChange={(e) =>
+                                    setFormAjustePendencia({
+                                      ...formAjustePendencia,
+                                      presencasMes1: Number(e.target.value)
+                                    })
+                                  }
+                                  className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] text-slate-600 mb-0.5">
+                                  Faltas ({mesesCiclo.mes1})
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={formAjustePendencia.faltasMes1}
+                                  onChange={(e) =>
+                                    setFormAjustePendencia({
+                                      ...formAjustePendencia,
+                                      faltasMes1: Number(e.target.value)
+                                    })
+                                  }
+                                  className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] text-slate-600 mb-0.5">
+                                  Pres. ({mesesCiclo.mes2})
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={formAjustePendencia.presencasMes2}
+                                  onChange={(e) =>
+                                    setFormAjustePendencia({
+                                      ...formAjustePendencia,
+                                      presencasMes2: Number(e.target.value)
+                                    })
+                                  }
+                                  className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] text-slate-600 mb-0.5">
+                                  Faltas ({mesesCiclo.mes2})
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={formAjustePendencia.faltasMes2}
+                                  onChange={(e) =>
+                                    setFormAjustePendencia({
+                                      ...formAjustePendencia,
+                                      faltasMes2: Number(e.target.value)
+                                    })
+                                  }
+                                  className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <input
+                                type="text"
+                                value={formAjustePendencia.observacao}
+                                onChange={(e) =>
+                                  setFormAjustePendencia({
+                                    ...formAjustePendencia,
+                                    observacao: e.target.value
+                                  })
+                                }
+                                placeholder="Observação / justificativa (opcional)..."
+                                className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                              />
+                              <button
+                                type="button"
+                                onClick={handleSalvarAjusteDiretoPendencia}
+                                disabled={!!busyMessage}
+                                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50"
+                              >
+                                Salvar P/F
+                              </button>
+                            </div>
                           </div>
                         )}
 
-                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-                          <div className="sm:col-span-2">
-                            <label className="block text-xs font-semibold text-slate-700 mb-1">
-                              Nome no Diário
-                            </label>
-                            <input
-                              type="text"
-                              value={buscaRevNome}
-                              onChange={(e) => setBuscaRevNome(e.target.value)}
-                              className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
-                            />
+                        {/* Chips rapidos de Turma (clicavel com toggle + Todas) */}
+                        {turmasConhecidas.length > 0 && (
+                          <div className="space-y-1">
+                            <div className="text-[11px] font-semibold text-slate-500">
+                              Filtrar por turma (opcional):
+                            </div>
+                            <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
+                              <button
+                                type="button"
+                                onClick={() => setBuscaRevTurma('')}
+                                className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition ${
+                                  !buscaRevTurma
+                                    ? 'bg-slate-800 text-white border-slate-800'
+                                    : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
+                                }`}
+                              >
+                                Todas
+                              </button>
+                              {turmasConhecidas.map((t) => (
+                                <button
+                                  key={t}
+                                  type="button"
+                                  onClick={() => setBuscaRevTurma(buscaRevTurma === t ? '' : t)}
+                                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition ${
+                                    buscaRevTurma === t
+                                      ? 'bg-emerald-600 text-white border-emerald-600'
+                                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                                  }`}
+                                >
+                                  {t}
+                                </button>
+                              ))}
+                            </div>
                           </div>
-                          <div>
-                            <label className="block text-xs font-semibold text-slate-700 mb-1">
-                              Série / Turma
-                            </label>
-                            <input
-                              type="text"
-                              value={buscaRevTurma}
-                              onChange={(e) => setBuscaRevTurma(e.target.value)}
-                              placeholder="Ex: 5 ANO C"
-                              className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-semibold text-slate-700 mb-1">
-                              Nº Chamada
-                            </label>
-                            <input
-                              type="text"
-                              value={buscaRevChamada}
-                              onChange={(e) => setBuscaRevChamada(e.target.value)}
-                              placeholder="Ex: 14"
-                              className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
-                            />
-                          </div>
-                        </div>
+                        )}
 
-                        <div className="flex items-center justify-between gap-2">
-                          <input
-                            type="text"
-                            value={buscaRevObs}
-                            onChange={(e) => setBuscaRevObs(e.target.value)}
-                            placeholder="Observação opcional..."
-                            className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
-                          />
-                          <button
-                            onClick={handleBuscarCandidatosRevisao}
-                            disabled={buscandoRevisao}
-                            className="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
-                          >
-                            <Search className="w-3.5 h-3.5" />
-                            {buscandoRevisao ? 'Buscando...' : 'Buscar'}
-                          </button>
-                        </div>
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            handleBuscarCandidatosRevisao();
+                          }}
+                          className="space-y-2.5"
+                        >
+                          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                            <div className="sm:col-span-2">
+                              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Nome no Diário
+                              </label>
+                              <input
+                                type="text"
+                                value={buscaRevNome}
+                                onChange={(e) => setBuscaRevNome(e.target.value)}
+                                className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Série / Turma
+                              </label>
+                              <input
+                                type="text"
+                                value={buscaRevTurma}
+                                onChange={(e) => setBuscaRevTurma(e.target.value)}
+                                placeholder="Ex: 5 ANO C"
+                                className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Nº Chamada
+                              </label>
+                              <input
+                                type="text"
+                                value={buscaRevChamada}
+                                onChange={(e) => setBuscaRevChamada(e.target.value)}
+                                placeholder="Ex: 14"
+                                className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <input
+                              type="text"
+                              value={buscaRevObs}
+                              onChange={(e) => setBuscaRevObs(e.target.value)}
+                              placeholder="Observação opcional..."
+                              className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                            />
+                            <button
+                              type="submit"
+                              disabled={buscandoRevisao}
+                              className="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+                            >
+                              <Search className="w-3.5 h-3.5" />
+                              {buscandoRevisao ? 'Buscando...' : 'Buscar'}
+                            </button>
+                          </div>
+                        </form>
+
+                        {buscaRevRealizada && !buscandoRevisao && candidatosRevisao.length === 0 && (
+                          <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <strong>Nenhum aluno encontrado nos diários</strong> com esses filtros.
+                              Tente buscar apenas pelo primeiro nome, limpar a turma ou registrar
+                              como transferência/exceção.
+                            </div>
+                            {buscaRevTurma && (
+                              <button
+                                type="button"
+                                onClick={() => handleBuscarCandidatosRevisao({ limparTurma: true })}
+                                className="px-2.5 py-1 rounded-md bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 font-semibold shrink-0"
+                              >
+                                Buscar em todas as turmas
+                              </button>
+                            )}
+                          </div>
+                        )}
 
                         {candidatosRevisao.length > 0 && (
                           <div className="space-y-2.5 pt-1">
@@ -2916,7 +3794,9 @@ export default function App() {
                                       key={idx}
                                       onClick={() => setCandidatoSelIndex(idx)}
                                       className={`cursor-pointer ${
-                                        candidatoSelIndex === idx ? 'bg-emerald-50 font-medium' : 'hover:bg-slate-50'
+                                        candidatoSelIndex === idx
+                                          ? 'bg-emerald-50 font-medium'
+                                          : 'hover:bg-slate-50'
                                       }`}
                                     >
                                       <td className="px-3 py-1.5">
@@ -2931,10 +3811,12 @@ export default function App() {
                                         {c.turma} {c.numeroChamada ? `(#${c.numeroChamada})` : ''}
                                       </td>
                                       <td className="px-3 py-1.5">
-                                        {c.percentualMes1Texto || '-'} ({c.presencasMes1 || 0}P / {c.faltasMes1 || 0}F)
+                                        {c.percentualMes1Texto || '-'} ({c.presencasMes1 || 0}P /{' '}
+                                        {c.faltasMes1 || 0}F)
                                       </td>
                                       <td className="px-3 py-1.5">
-                                        {c.percentualMes2Texto || '-'} ({c.presencasMes2 || 0}P / {c.faltasMes2 || 0}F)
+                                        {c.percentualMes2Texto || '-'} ({c.presencasMes2 || 0}P /{' '}
+                                        {c.faltasMes2 || 0}F)
                                       </td>
                                       <td className="px-3 py-1.5">{c.statusPercentual || '-'}</td>
                                     </tr>
@@ -2945,9 +3827,10 @@ export default function App() {
 
                             <div className="flex justify-end">
                               <button
+                                type="button"
                                 onClick={handleConfirmarRevisao}
                                 disabled={!!busyMessage}
-                                className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5"
+                                className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
                                 Confirmar Vínculo
@@ -2962,160 +3845,77 @@ export default function App() {
               )}
 
               {/* ============================================================
-                  SUBTELA: MOVIMENTACAO ESCOLAR / ALUNOS TRANSFERIDOS
-              ============================================================ */}
-              {activeTabCiclo === 'movimentacoes' && (
-                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                  <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h3 className="font-bold text-base">
-                        Alunos Transferidos / Movimentação Escolar — {abaCicloSelecionada}
-                      </h3>
-                      <p className="text-xs text-slate-500">
-                        Inclui alunos detectados automaticamente nos diários com marcador de
-                        transferência/remanejamento e exceções registradas manualmente (com ou sem
-                        diário).
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs">
-                      <thead className="bg-slate-50 text-slate-700 border-b border-slate-200">
-                        <tr>
-                          <th className="px-3 py-2.5 text-left">Lançado</th>
-                          <th className="px-3 py-2.5 text-left">Aluno no Bolsa Família</th>
-                          <th className="px-3 py-2.5 text-left">Turma / Origem</th>
-                          <th className="px-3 py-2.5 text-left">Situação / Movimentação</th>
-                          <th className="px-3 py-2.5 text-left">{mesesCiclo.mes1}</th>
-                          <th className="px-3 py-2.5 text-left">{mesesCiclo.mes2}</th>
-                          <th className="px-3 py-2.5 text-left">Observação para Portal MEC</th>
-                          <th className="px-3 py-2.5 text-right no-print">Ação</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {(dadosCiclo?.visoes?.movimentacoes?.rows || []).length === 0 ? (
-                          <tr>
-                            <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
-                              Nenhum aluno com movimentação ou transferência registrada neste ciclo.
-                              Você pode registrar uma transferência na aba <strong>Pendências</strong> ou{' '}
-                              <strong>Abaixo do Limite</strong>.
-                            </td>
-                          </tr>
-                        ) : (
-                          (dadosCiclo?.visoes?.movimentacoes?.rows || []).map(
-                            (row: any, idx: number) => {
-                              const key = `MOV_${row['NIS Bolsa Familia'] || row['Nome no Bolsa Familia']}_${idx}`;
-                              const lancado = !!lancadosMap[key];
-                              return (
-                                <tr
-                                  key={key}
-                                  className={
-                                    lancado
-                                      ? 'bg-emerald-50/40 text-slate-500'
-                                      : 'hover:bg-slate-50'
-                                  }
-                                >
-                                  <td className="px-3 py-2.5">
-                                    <input
-                                      type="checkbox"
-                                      checked={lancado}
-                                      onChange={() => toggleLancado(key)}
-                                      className="w-4 h-4 rounded text-emerald-600"
-                                    />
-                                  </td>
-                                  <td className="px-3 py-2.5">
-                                    <div className="font-bold text-slate-900">
-                                      {row['Nome no Bolsa Familia']}
-                                    </div>
-                                    {row['NIS Bolsa Familia'] && (
-                                      <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-500">
-                                        <span className="font-mono">
-                                          NIS: {row['NIS Bolsa Familia']}
-                                        </span>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            copiarTexto(row['NIS Bolsa Familia'], key)
-                                          }
-                                          className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 inline-flex items-center gap-1 no-print"
-                                        >
-                                          {copiedNis === key ? (
-                                            <>
-                                              <Check className="w-3 h-3 text-emerald-600" /> Copiado
-                                            </>
-                                          ) : (
-                                            <>
-                                              <Copy className="w-3 h-3" /> Copiar
-                                            </>
-                                          )}
-                                        </button>
-                                      </div>
-                                    )}
-                                  </td>
-                                  <td className="px-3 py-2.5 font-semibold">
-                                    {row['Turma'] || '-'}
-                                  </td>
-                                  <td className="px-3 py-2.5">
-                                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[10px]">
-                                      {row['Situacao do aluno'] ||
-                                        row['Status do percentual'] ||
-                                        'Movimentação / Transferido'}
-                                    </span>
-                                  </td>
-                                  <td className="px-3 py-2.5">
-                                    <div className="font-semibold">
-                                      {row['Presenca Mes 1'] || 'Sem registro'}
-                                    </div>
-                                    <div className="text-[11px] text-slate-500">
-                                      {row['Presencas Mes 1'] || 0}P • {row['Faltas Mes 1'] || 0}F
-                                    </div>
-                                  </td>
-                                  <td className="px-3 py-2.5">
-                                    <div className="font-semibold">
-                                      {row['Presenca Mes 2'] || 'Sem registro'}
-                                    </div>
-                                    <div className="text-[11px] text-slate-500">
-                                      {row['Presencas Mes 2'] || 0}P • {row['Faltas Mes 2'] || 0}F
-                                    </div>
-                                  </td>
-                                  <td className="px-3 py-2.5 text-slate-600 max-w-xs">
-                                    {row['Observacao'] || row['Observacoes'] || '-'}
-                                  </td>
-                                  <td className="px-3 py-2.5 text-right no-print">
-                                    <button
-                                      type="button"
-                                      onClick={() => abrirModalMovimentacao(row)}
-                                      className="px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold text-xs"
-                                    >
-                                      Editar Exceção
-                                    </button>
-                                  </td>
-                                </tr>
-                              );
-                            }
-                          )
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-
-              {/* ============================================================
-                  SUBTELA: ABAIXO DO LIMITE (Prompt 5 + Folha de Impressao A4)
+                  SUBTELA 2: ABAIXO DO LIMITE (Folha de Impressao A4 + Acoes Completas)
               ============================================================ */}
               {activeTabCiclo === 'abaixoLimite' && (
-                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                  <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-                    <div>
-                      <h3 className="font-bold text-base">
-                        Alunos Abaixo do Limite de Frequência — {abaCicloSelecionada}
-                      </h3>
-                      <p className="text-xs text-slate-500">
-                        Limite: 60% Educação Infantil / Jardim • 75% Ensino Fundamental. Marque os
-                        alunos já lançados no Portal Presença/MEC.
-                      </p>
+                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                  <div className="p-4 border-b border-slate-200 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-bold text-sm text-slate-900">
+                          Alunos Abaixo do Limite — {abaCicloSelecionada}
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          Mínimo: 60% Infantil • 75% Fundamental. Marque <strong>Lançado</strong>{' '}
+                          conforme registrar no Portal Presença/MEC.
+                        </p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold no-print">
+                        {resumoLancamentoAbaixo.lancados} de {resumoLancamentoAbaixo.total} lançados
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 no-print">
+                      <div className="flex flex-wrap gap-1">
+                        {(
+                          [
+                            { id: 'TODOS', label: 'Todos', count: resumoLancamentoAbaixo.total },
+                            {
+                              id: 'PENDENTES',
+                              label: 'Falta lançar',
+                              count: resumoLancamentoAbaixo.pendentes
+                            },
+                            {
+                              id: 'LANCADOS',
+                              label: 'Lançados',
+                              count: resumoLancamentoAbaixo.lancados
+                            }
+                          ] as const
+                        ).map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setFiltroLancadosAbaixo(f.id)}
+                            className={`px-2.5 py-1 rounded-md text-xs font-semibold transition ${
+                              filtroLancadosAbaixo === f.id
+                                ? 'bg-slate-900 text-white'
+                                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {f.label} ({f.count})
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="relative w-full sm:w-64">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                        <input
+                          type="text"
+                          value={filtroBuscaTabela}
+                          onChange={(e) => setFiltroBuscaTabela(e.target.value)}
+                          placeholder="Buscar aluno, NIS ou turma..."
+                          className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs"
+                        />
+                        {filtroBuscaTabela && (
+                          <button
+                            type="button"
+                            onClick={() => setFiltroBuscaTabela('')}
+                            className="absolute right-2 top-2 text-slate-400 hover:text-slate-700"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -3133,11 +3933,20 @@ export default function App() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {(dadosCiclo?.visoes?.abaixoLimite?.rows || []).map(
-                          (row: any, idx: number) => {
-                            const key = `${row['NIS Bolsa Familia'] || row['Nome no Bolsa Familia']}_${idx}`;
-                            const lancado = !!lancadosMap[key];
-                            const editando = editandoLinhaKey === key;
+                        {abaixoLimiteFiltrados.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
+                              {abaixoLimiteRows.length === 0
+                                ? 'Nenhum aluno abaixo do limite de frequência neste ciclo.'
+                                : 'Nenhum aluno encontrado com o filtro selecionado.'}
+                            </td>
+                          </tr>
+                        ) : (
+                          abaixoLimiteFiltrados.map(({ row, idx, lancado }) => {
+                            const chaveEstavel = obterChaveAlunoCiclo(row);
+                            const editKey = `ABAIXO|${chaveEstavel}`;
+                            const copyKey = `ABAIXO_NIS_${chaveEstavel}_${idx}`;
+                            const editando = editandoLinhaKey === editKey;
                             const isInfantil = /JARDIM|\bJD\b|INFANTIL|PRE/i.test(
                               String(row['Turma'] || '')
                             );
@@ -3148,14 +3957,16 @@ export default function App() {
 
                             return (
                               <tr
-                                key={key}
-                                className={lancado ? 'bg-emerald-50/40 text-slate-500' : 'hover:bg-slate-50'}
+                                key={`${chaveEstavel}_${idx}`}
+                                className={
+                                  lancado ? 'bg-emerald-50/40 text-slate-500' : 'hover:bg-slate-50'
+                                }
                               >
                                 <td className="px-3 py-2.5">
                                   <input
                                     type="checkbox"
                                     checked={lancado}
-                                    onChange={() => toggleLancado(key)}
+                                    onChange={() => alternarLancado('ABAIXO', row, idx)}
                                     className="w-4 h-4 rounded text-emerald-600"
                                   />
                                 </td>
@@ -3183,11 +3994,11 @@ export default function App() {
                                       <button
                                         type="button"
                                         onClick={() =>
-                                          copiarTexto(row['NIS Bolsa Familia'], key)
+                                          copiarTexto(row['NIS Bolsa Familia'], copyKey)
                                         }
                                         className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 inline-flex items-center gap-1 no-print"
                                       >
-                                        {copiedNis === key ? (
+                                        {copiedNis === copyKey ? (
                                           <>
                                             <Check className="w-3 h-3 text-emerald-600" /> Copiado
                                           </>
@@ -3209,6 +4020,7 @@ export default function App() {
                                         P:
                                         <input
                                           type="number"
+                                          min={0}
                                           value={formAjuste.presencasMes1}
                                           onChange={(e) =>
                                             setFormAjuste({
@@ -3223,6 +4035,7 @@ export default function App() {
                                         F:
                                         <input
                                           type="number"
+                                          min={0}
                                           value={formAjuste.faltasMes1}
                                           onChange={(e) =>
                                             setFormAjuste({
@@ -3254,6 +4067,7 @@ export default function App() {
                                         P:
                                         <input
                                           type="number"
+                                          min={0}
                                           value={formAjuste.presencasMes2}
                                           onChange={(e) =>
                                             setFormAjuste({
@@ -3268,6 +4082,7 @@ export default function App() {
                                         F:
                                         <input
                                           type="number"
+                                          min={0}
                                           value={formAjuste.faltasMes2}
                                           onChange={(e) =>
                                             setFormAjuste({
@@ -3318,12 +4133,14 @@ export default function App() {
                                   {editando ? (
                                     <div className="flex justify-end gap-1.5">
                                       <button
-                                        onClick={() => salvarEdicaoAbaixoLimite(row)}
+                                        type="button"
+                                        onClick={() => salvarEdicaoFrequencia(row)}
                                         className="px-2.5 py-1 rounded bg-emerald-600 text-white font-bold"
                                       >
                                         Salvar
                                       </button>
                                       <button
+                                        type="button"
                                         onClick={() => setEditandoLinhaKey('')}
                                         className="px-2 py-1 rounded bg-slate-200 text-slate-700"
                                       >
@@ -3331,14 +4148,24 @@ export default function App() {
                                       </button>
                                     </div>
                                   ) : (
-                                    <div className="flex justify-end gap-1.5">
+                                    <div className="flex justify-end flex-wrap gap-1.5">
                                       <button
-                                        onClick={() => iniciarEdicaoAbaixoLimite(row, idx)}
-                                        className="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 inline-flex items-center gap-1 font-medium"
+                                        type="button"
+                                        onClick={() => iniciarEdicaoFrequencia(row, 'ABAIXO')}
+                                        className="px-2 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 inline-flex items-center gap-1 font-medium"
                                       >
                                         <Edit3 className="w-3 h-3" /> Editar P/F
                                       </button>
                                       <button
+                                        type="button"
+                                        onClick={() => abrirModalMovimentacao(row)}
+                                        className="px-2 py-1 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold"
+                                        title="Registrar transferência, remanejamento ou exceção"
+                                      >
+                                        Exceção
+                                      </button>
+                                      <button
+                                        type="button"
                                         onClick={() => {
                                           setAlunoDeclaracaoInicial({
                                             nome:
@@ -3349,7 +4176,7 @@ export default function App() {
                                           });
                                           setActiveScreen('declaracao');
                                         }}
-                                        className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white inline-flex items-center gap-1 font-semibold"
+                                        className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white inline-flex items-center gap-1 font-semibold"
                                         title="Gerar Declaração de Frequência com Faltas para este aluno"
                                       >
                                         <FileText className="w-3 h-3" /> Declaração
@@ -3359,7 +4186,7 @@ export default function App() {
                                 </td>
                               </tr>
                             );
-                          }
+                          })
                         )}
                       </tbody>
                     </table>
@@ -3368,63 +4195,215 @@ export default function App() {
               )}
 
               {/* ============================================================
-                  SUBTELA: CONFERIDOS (OK)
+                  SUBTELA 3: MOVIMENTACOES / TRANSFERIDOS / EXCECOES
               ============================================================ */}
-              {activeTabCiclo === 'conferidos' && (
-                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                  <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-                    <h3 className="font-bold text-sm">
-                      Alunos Conferidos no Ciclo ({dadosCiclo?.visoes?.geral?.rows?.length || 0})
-                    </h3>
-                    <input
-                      type="text"
-                      value={filtroBuscaTabela}
-                      onChange={(e) => setFiltroBuscaTabela(e.target.value)}
-                      placeholder="Buscar aluno ou turma..."
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs w-64"
-                    />
+              {activeTabCiclo === 'movimentacoes' && (
+                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                  <div className="p-4 border-b border-slate-200 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-bold text-sm text-slate-900">
+                          Movimentações e Exceções — {abaCicloSelecionada}
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          Transferidos, remanejados e exceções registradas no ciclo. Você pode
+                          editar a exceção ou revincular o aluno a um diário se necessário.
+                        </p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-semibold no-print">
+                        {resumoLancamentoMov.lancados} de {resumoLancamentoMov.total} lançados
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 no-print">
+                      <div className="flex flex-wrap gap-1">
+                        {(
+                          [
+                            { id: 'TODOS', label: 'Todos', count: resumoLancamentoMov.total },
+                            {
+                              id: 'PENDENTES',
+                              label: 'Falta lançar',
+                              count: resumoLancamentoMov.pendentes
+                            },
+                            {
+                              id: 'LANCADOS',
+                              label: 'Lançados',
+                              count: resumoLancamentoMov.lancados
+                            }
+                          ] as const
+                        ).map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setFiltroLancadosMov(f.id)}
+                            className={`px-2.5 py-1 rounded-md text-xs font-semibold transition ${
+                              filtroLancadosMov === f.id
+                                ? 'bg-slate-900 text-white'
+                                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {f.label} ({f.count})
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="relative w-full sm:w-64">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                        <input
+                          type="text"
+                          value={filtroBuscaTabela}
+                          onChange={(e) => setFiltroBuscaTabela(e.target.value)}
+                          placeholder="Buscar aluno, NIS ou situação..."
+                          className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs"
+                        />
+                        {filtroBuscaTabela && (
+                          <button
+                            type="button"
+                            onClick={() => setFiltroBuscaTabela('')}
+                            className="absolute right-2 top-2 text-slate-400 hover:text-slate-700"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <div className="overflow-x-auto max-h-[70vh]">
+
+                  <div className="overflow-x-auto">
                     <table className="w-full text-xs">
-                      <thead className="bg-slate-50 text-slate-600 sticky top-0">
+                      <thead className="bg-slate-50 text-slate-700 border-b border-slate-200">
                         <tr>
-                          <th className="px-3 py-2 text-left">Nome no Bolsa Família</th>
-                          <th className="px-3 py-2 text-left">Turma</th>
-                          <th className="px-3 py-2 text-left">{mesesCiclo.mes1}</th>
-                          <th className="px-3 py-2 text-left">{mesesCiclo.mes2}</th>
-                          <th className="px-3 py-2 text-left">Status</th>
+                          <th className="px-3 py-2.5 text-left">Lançado</th>
+                          <th className="px-3 py-2.5 text-left">Aluno no Bolsa Família</th>
+                          <th className="px-3 py-2.5 text-left">Turma</th>
+                          <th className="px-3 py-2.5 text-left">Situação / Movimentação</th>
+                          <th className="px-3 py-2.5 text-left">{mesesCiclo.mes1}</th>
+                          <th className="px-3 py-2.5 text-left">{mesesCiclo.mes2}</th>
+                          <th className="px-3 py-2.5 text-left">Observação</th>
+                          <th className="px-3 py-2.5 text-right no-print">Ações</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {(dadosCiclo?.visoes?.geral?.rows || [])
-                          .filter((r: any) =>
-                            !filtroBuscaTabela
-                              ? true
-                              : `${r['Nome no Bolsa Familia']} ${r['Turma']}`
-                                  .toLowerCase()
-                                  .includes(filtroBuscaTabela.toLowerCase())
-                          )
-                          .map((r: any, i: number) => (
-                            <tr key={i} className="hover:bg-slate-50">
-                              <td className="px-3 py-2 font-semibold">
-                                {r['Nome no Bolsa Familia']}
-                              </td>
-                              <td className="px-3 py-2">{r['Turma'] || '-'}</td>
-                              <td className="px-3 py-2">{r['Presenca Mes 1'] || '-'}</td>
-                              <td className="px-3 py-2">{r['Presenca Mes 2'] || '-'}</td>
-                              <td className="px-3 py-2">
-                                <span
-                                  className={`px-2 py-0.5 rounded font-semibold ${
-                                    r['Status do percentual'] === 'Abaixo do limite'
-                                      ? 'bg-rose-100 text-rose-800'
-                                      : 'bg-emerald-100 text-emerald-800'
-                                  }`}
-                                >
-                                  {r['Status do percentual'] || '-'}
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
+                        {movimentacoesFiltradas.length === 0 ? (
+                          <tr>
+                            <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
+                              {movimentacoesRows.length === 0 ? (
+                                <>
+                                  Nenhuma movimentação ou exceção registrada neste ciclo. Você pode
+                                  registrar pela aba <strong>Pendências</strong>,{' '}
+                                  <strong>Abaixo do Limite</strong> ou <strong>Conferidos</strong>.
+                                </>
+                              ) : (
+                                'Nenhum registro encontrado com o filtro selecionado.'
+                              )}
+                            </td>
+                          </tr>
+                        ) : (
+                          movimentacoesFiltradas.map(({ row, idx, lancado }) => {
+                            const chaveEstavel = obterChaveAlunoCiclo(row);
+                            const copyKey = `MOV_NIS_${chaveEstavel}_${idx}`;
+                            return (
+                              <tr
+                                key={`${chaveEstavel}_${idx}`}
+                                className={
+                                  lancado ? 'bg-emerald-50/40 text-slate-500' : 'hover:bg-slate-50'
+                                }
+                              >
+                                <td className="px-3 py-2.5">
+                                  <input
+                                    type="checkbox"
+                                    checked={lancado}
+                                    onChange={() => alternarLancado('MOV', row, idx)}
+                                    className="w-4 h-4 rounded text-emerald-600"
+                                  />
+                                </td>
+                                <td className="px-3 py-2.5">
+                                  <div className="font-bold text-slate-900">
+                                    {row['Nome no Bolsa Familia']}
+                                  </div>
+                                  {row['NIS Bolsa Familia'] && (
+                                    <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-500">
+                                      <span className="font-mono">
+                                        NIS: {row['NIS Bolsa Familia']}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          copiarTexto(row['NIS Bolsa Familia'], copyKey)
+                                        }
+                                        className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 inline-flex items-center gap-1 no-print"
+                                      >
+                                        {copiedNis === copyKey ? (
+                                          <>
+                                            <Check className="w-3 h-3 text-emerald-600" /> Copiado
+                                          </>
+                                        ) : (
+                                          <>
+                                            <Copy className="w-3 h-3" /> Copiar
+                                          </>
+                                        )}
+                                      </button>
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-3 py-2.5 font-semibold">
+                                  {row['Turma'] || '-'}
+                                </td>
+                                <td className="px-3 py-2.5">
+                                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[10px]">
+                                    {row['Situacao do aluno'] ||
+                                      row['Status do percentual'] ||
+                                      'Movimentação / Transferido'}
+                                  </span>
+                                </td>
+                                <td className="px-3 py-2.5">
+                                  <div className="font-semibold">
+                                    {row['Presenca Mes 1'] || 'Sem registro'}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500">
+                                    {row['Presencas Mes 1'] || 0}P • {row['Faltas Mes 1'] || 0}F
+                                  </div>
+                                </td>
+                                <td className="px-3 py-2.5">
+                                  <div className="font-semibold">
+                                    {row['Presenca Mes 2'] || 'Sem registro'}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500">
+                                    {row['Presencas Mes 2'] || 0}P • {row['Faltas Mes 2'] || 0}F
+                                  </div>
+                                </td>
+                                <td className="px-3 py-2.5 text-slate-600 max-w-xs">
+                                  {row['Observacao'] || row['Observacoes'] || '-'}
+                                </td>
+                                <td className="px-3 py-2.5 text-right no-print">
+                                  <div className="flex justify-end flex-wrap gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => abrirModalMovimentacao(row)}
+                                      className="px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold text-xs"
+                                    >
+                                      Editar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        iniciarRevinculacaoEmDiario(
+                                          row,
+                                          'movimentacoes',
+                                          'Movimentações'
+                                        )
+                                      }
+                                      className="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 font-semibold text-xs inline-flex items-center gap-1"
+                                      title="Localizar este aluno no diário e desfazer a exceção"
+                                    >
+                                      <Link2 className="w-3 h-3" /> Vincular Diário
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -3432,20 +4411,325 @@ export default function App() {
               )}
 
               {/* ============================================================
-                  SUBTELA: VINCULOS PERMANENTES POR NIS (Vinculos Alunos)
+                  SUBTELA 4: CONFERIDOS (CONSULTA E AJUSTES RAPIDOS)
+              ============================================================ */}
+              {activeTabCiclo === 'conferidos' && (
+                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                  <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-bold text-sm text-slate-900">
+                        Alunos Conferidos ({conferidosFiltrados.length})
+                      </h3>
+                      <div className="flex gap-1">
+                        {(
+                          [
+                            { id: 'TODOS', label: 'Todos' },
+                            { id: 'OK', label: 'OK' },
+                            { id: 'ABAIXO', label: 'Abaixo do limite' }
+                          ] as const
+                        ).map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setFiltroStatusConferidos(f.id)}
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition ${
+                              filtroStatusConferidos === f.id
+                                ? 'bg-slate-900 text-white'
+                                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="relative w-full sm:w-64">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                      <input
+                        type="text"
+                        value={filtroBuscaTabela}
+                        onChange={(e) => setFiltroBuscaTabela(e.target.value)}
+                        placeholder="Buscar aluno, NIS ou turma..."
+                        className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs"
+                      />
+                      {filtroBuscaTabela && (
+                        <button
+                          type="button"
+                          onClick={() => setFiltroBuscaTabela('')}
+                          className="absolute right-2 top-2 text-slate-400 hover:text-slate-700"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto max-h-[70vh]">
+                    <table className="w-full text-xs">
+                      <thead className="bg-slate-50 text-slate-600 sticky top-0 border-b border-slate-200">
+                        <tr>
+                          <th className="px-3 py-2 text-left">Aluno no Bolsa Família</th>
+                          <th className="px-3 py-2 text-left">Turma</th>
+                          <th className="px-3 py-2 text-left">{mesesCiclo.mes1}</th>
+                          <th className="px-3 py-2 text-left">{mesesCiclo.mes2}</th>
+                          <th className="px-3 py-2 text-left">Status</th>
+                          <th className="px-3 py-2 text-right no-print">Ações</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {conferidosFiltrados.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                              Nenhum aluno conferido encontrado.
+                            </td>
+                          </tr>
+                        ) : (
+                          conferidosFiltrados.map((r: any, i: number) => {
+                            const chaveEstavel = obterChaveAlunoCiclo(r);
+                            const editKey = `CONF|${chaveEstavel}`;
+                            const copyKey = `CONF_NIS_${chaveEstavel}_${i}`;
+                            const editando = editandoLinhaKey === editKey;
+                            return (
+                              <tr key={`${chaveEstavel}_${i}`} className="hover:bg-slate-50">
+                                <td className="px-3 py-2">
+                                  <div className="font-semibold text-slate-900">
+                                    {r['Nome no Bolsa Familia']}
+                                  </div>
+                                  {r['NIS Bolsa Familia'] && (
+                                    <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-500">
+                                      <span className="font-mono">
+                                        NIS: {r['NIS Bolsa Familia']}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          copiarTexto(r['NIS Bolsa Familia'], copyKey)
+                                        }
+                                        className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 inline-flex items-center gap-1 no-print"
+                                      >
+                                        {copiedNis === copyKey ? (
+                                          <>
+                                            <Check className="w-3 h-3 text-emerald-600" /> Copiado
+                                          </>
+                                        ) : (
+                                          <>
+                                            <Copy className="w-3 h-3" /> Copiar
+                                          </>
+                                        )}
+                                      </button>
+                                    </div>
+                                  )}
+                                  {editando && (
+                                    <input
+                                      type="text"
+                                      value={formAjuste.observacao}
+                                      onChange={(e) =>
+                                        setFormAjuste({ ...formAjuste, observacao: e.target.value })
+                                      }
+                                      placeholder="Observação opcional..."
+                                      className="mt-1.5 w-full px-2 py-1 rounded border border-slate-300 text-xs"
+                                    />
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 font-medium">{r['Turma'] || '-'}</td>
+                                <td className="px-3 py-2">
+                                  {editando ? (
+                                    <div className="flex items-center gap-1">
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        value={formAjuste.presencasMes1}
+                                        onChange={(e) =>
+                                          setFormAjuste({
+                                            ...formAjuste,
+                                            presencasMes1: Number(e.target.value)
+                                          })
+                                        }
+                                        className="w-12 px-1 py-0.5 border rounded"
+                                        title="Presenças"
+                                      />
+                                      <span className="text-[10px] text-slate-400">P</span>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        value={formAjuste.faltasMes1}
+                                        onChange={(e) =>
+                                          setFormAjuste({
+                                            ...formAjuste,
+                                            faltasMes1: Number(e.target.value)
+                                          })
+                                        }
+                                        className="w-12 px-1 py-0.5 border rounded"
+                                        title="Faltas"
+                                      />
+                                      <span className="text-[10px] text-slate-400">F</span>
+                                    </div>
+                                  ) : (
+                                    <div>
+                                      <span className="font-semibold">
+                                        {r['Presenca Mes 1'] || '-'}
+                                      </span>
+                                      <div className="text-[10px] text-slate-500">
+                                        {r['Presencas Mes 1'] || 0}P • {r['Faltas Mes 1'] || 0}F
+                                      </div>
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-3 py-2">
+                                  {editando ? (
+                                    <div className="flex items-center gap-1">
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        value={formAjuste.presencasMes2}
+                                        onChange={(e) =>
+                                          setFormAjuste({
+                                            ...formAjuste,
+                                            presencasMes2: Number(e.target.value)
+                                          })
+                                        }
+                                        className="w-12 px-1 py-0.5 border rounded"
+                                        title="Presenças"
+                                      />
+                                      <span className="text-[10px] text-slate-400">P</span>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        value={formAjuste.faltasMes2}
+                                        onChange={(e) =>
+                                          setFormAjuste({
+                                            ...formAjuste,
+                                            faltasMes2: Number(e.target.value)
+                                          })
+                                        }
+                                        className="w-12 px-1 py-0.5 border rounded"
+                                        title="Faltas"
+                                      />
+                                      <span className="text-[10px] text-slate-400">F</span>
+                                    </div>
+                                  ) : (
+                                    <div>
+                                      <span className="font-semibold">
+                                        {r['Presenca Mes 2'] || '-'}
+                                      </span>
+                                      <div className="text-[10px] text-slate-500">
+                                        {r['Presencas Mes 2'] || 0}P • {r['Faltas Mes 2'] || 0}F
+                                      </div>
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-3 py-2">
+                                  <span
+                                    className={`px-2 py-0.5 rounded font-semibold ${
+                                      r['Status do percentual'] === 'Abaixo do limite'
+                                        ? 'bg-rose-100 text-rose-800'
+                                        : 'bg-emerald-100 text-emerald-800'
+                                    }`}
+                                  >
+                                    {r['Status do percentual'] || '-'}
+                                  </span>
+                                </td>
+                                <td className="px-3 py-2 text-right no-print">
+                                  {editando ? (
+                                    <div className="flex justify-end gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => salvarEdicaoFrequencia(r)}
+                                        className="px-2 py-1 rounded bg-emerald-600 text-white font-bold"
+                                      >
+                                        Salvar
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditandoLinhaKey('')}
+                                        className="px-2 py-1 rounded bg-slate-200 text-slate-700"
+                                      >
+                                        Cancelar
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <div className="flex justify-end gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => iniciarEdicaoFrequencia(r, 'CONF')}
+                                        className="px-2 py-1 rounded-md border border-slate-300 hover:bg-slate-100 inline-flex items-center gap-1"
+                                        title="Editar presenças e faltas"
+                                      >
+                                        <Edit3 className="w-3 h-3" /> P/F
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => abrirModalMovimentacao(r)}
+                                        className="px-2 py-1 rounded-md border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold"
+                                        title="Registrar transferência ou exceção"
+                                      >
+                                        Exceção
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setAlunoDeclaracaoInicial({
+                                            nome:
+                                              r['Nome encontrado no diario'] ||
+                                              r['Nome no Bolsa Familia'] ||
+                                              '',
+                                            turma: r['Turma'] || ''
+                                          });
+                                          setActiveScreen('declaracao');
+                                        }}
+                                        className="px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white inline-flex items-center gap-1 font-semibold"
+                                        title="Emitir Declaração de Frequência"
+                                      >
+                                        <FileText className="w-3 h-3" />
+                                      </button>
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* ============================================================
+                  SUBTELA 5: VINCULOS PERMANENTES POR NIS
               ============================================================ */}
               {activeTabCiclo === 'vinculos' && (
-                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                  <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                  <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h3 className="font-bold text-sm flex items-center gap-2">
+                      <h3 className="font-bold text-sm flex items-center gap-2 text-slate-900">
                         <Link2 className="w-4 h-4 text-emerald-600" />
-                        Memória Permanente de Vínculos por NIS (`Vinculos Alunos`)
+                        Vínculos Salvos por NIS ({vinculosFiltrados.length})
                       </h3>
                       <p className="text-xs text-slate-500">
-                        Alunos confirmados na revisão manual ficam memorizados aqui para serem
-                        reconhecidos automaticamente nos próximos ciclos.
+                        Alunos confirmados manualmente ficam memorizados aqui para os próximos
+                        bimestres.
                       </p>
+                    </div>
+
+                    <div className="relative w-full sm:w-64">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                      <input
+                        type="text"
+                        value={filtroBuscaVinculos}
+                        onChange={(e) => setFiltroBuscaVinculos(e.target.value)}
+                        placeholder="Buscar por NIS, nome ou turma..."
+                        className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs"
+                      />
+                      {filtroBuscaVinculos && (
+                        <button
+                          type="button"
+                          onClick={() => setFiltroBuscaVinculos('')}
+                          className="absolute right-2 top-2 text-slate-400 hover:text-slate-700"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                   <div className="overflow-x-auto">
@@ -3461,15 +4745,17 @@ export default function App() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {vinculos.length === 0 ? (
+                        {vinculosFiltrados.length === 0 ? (
                           <tr>
                             <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
-                              Nenhum vínculo permanente salvo ainda.
+                              {vinculos.length === 0
+                                ? 'Nenhum vínculo permanente salvo ainda.'
+                                : 'Nenhum vínculo encontrado para a busca.'}
                             </td>
                           </tr>
                         ) : (
-                          vinculos.map((v, i) => (
-                            <tr key={i} className="hover:bg-slate-50">
+                          vinculosFiltrados.map((v, i) => (
+                            <tr key={`${v.nis || v.nomeBolsa}_${i}`} className="hover:bg-slate-50">
                               <td className="px-3 py-2 font-mono">{v.nis || '-'}</td>
                               <td className="px-3 py-2 font-semibold">{v.nomeBolsa}</td>
                               <td className="px-3 py-2 text-emerald-800 font-semibold">
@@ -3479,12 +4765,26 @@ export default function App() {
                               <td className="px-3 py-2 text-slate-500">{v.atualizadoEm}</td>
                               <td className="px-3 py-2 text-right">
                                 <button
+                                  type="button"
                                   onClick={async () => {
-                                    await gasApi.removerVinculoAluno({
-                                      nis: v.nis,
-                                      nomeBolsa: v.nomeBolsa
-                                    });
-                                    carregarVinculos();
+                                    const ok = window.confirm(
+                                      `Remover o vínculo salvo de "${v.nomeBolsa}"${v.nis ? ` (NIS ${v.nis})` : ''}?`
+                                    );
+                                    if (!ok) return;
+                                    setBusyMessage('Removendo vínculo...');
+                                    try {
+                                      await gasApi.removerVinculoAluno({
+                                        nis: v.nis,
+                                        nomeBolsa: v.nomeBolsa
+                                      });
+                                      invalidarCacheBootstrapLocal();
+                                      await carregarVinculos();
+                                      setSuccessBanner(`Vínculo removido para ${v.nomeBolsa}.`);
+                                    } catch (err: any) {
+                                      setErrorMessage(err?.message || 'Erro ao remover vínculo.');
+                                    } finally {
+                                      setBusyMessage('');
+                                    }
                                   }}
                                   className="text-rose-600 hover:underline inline-flex items-center gap-1"
                                 >
@@ -3501,12 +4801,12 @@ export default function App() {
               )}
 
               {/* ============================================================
-                  SUBTELA: HISTORICO DE PROCESSAMENTOS
+                  SUBTELA 6: HISTORICO DE PROCESSAMENTOS
               ============================================================ */}
               {activeTabCiclo === 'historico' && (
-                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
                   <div className="p-4 border-b border-slate-200">
-                    <h3 className="font-bold text-sm">Histórico de Processamentos</h3>
+                    <h3 className="font-bold text-sm text-slate-900">Histórico de Processamentos</h3>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs">
@@ -3522,21 +4822,29 @@ export default function App() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {(dadosCiclo?.visoes?.historico?.rows || []).map((h: any, i: number) => (
-                          <tr key={i} className="hover:bg-slate-50">
-                            <td className="px-3 py-2 font-mono">{h['Processamento ID']}</td>
-                            <td className="px-3 py-2">{h['Fim']}</td>
-                            <td className="px-3 py-2">{h['Periodo escolhido']}</td>
-                            <td className="px-3 py-2">{h['Quantidade de alunos na entrada']}</td>
-                            <td className="px-3 py-2 text-emerald-700 font-semibold">
-                              {h['Quantidade de encontrados']}
+                        {(dadosCiclo?.visoes?.historico?.rows || []).length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="px-4 py-6 text-center text-slate-400">
+                              Nenhum processamento registrado ainda.
                             </td>
-                            <td className="px-3 py-2 text-rose-700">
-                              {h['Quantidade de nao encontrados']}
-                            </td>
-                            <td className="px-3 py-2">{h['Status']}</td>
                           </tr>
-                        ))}
+                        ) : (
+                          (dadosCiclo?.visoes?.historico?.rows || []).map((h: any, i: number) => (
+                            <tr key={i} className="hover:bg-slate-50">
+                              <td className="px-3 py-2 font-mono">{h['Processamento ID']}</td>
+                              <td className="px-3 py-2">{h['Fim']}</td>
+                              <td className="px-3 py-2">{h['Periodo escolhido']}</td>
+                              <td className="px-3 py-2">{h['Quantidade de alunos na entrada']}</td>
+                              <td className="px-3 py-2 text-emerald-700 font-semibold">
+                                {h['Quantidade de encontrados']}
+                              </td>
+                              <td className="px-3 py-2 text-rose-700">
+                                {h['Quantidade de nao encontrados']}
+                              </td>
+                              <td className="px-3 py-2">{h['Status']}</td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -4200,12 +5508,12 @@ export default function App() {
                   />
                   <div>
                     <div className="font-bold text-amber-950">
-                      Memorizar exceção por NIS para os próximos ciclos (`Vinculos Alunos`)
+                      Memorizar exceção por NIS para os próximos ciclos
                     </div>
                     <div className="text-[11px] text-amber-800">
                       Se este aluno continuar aparecendo no PDF do MEC nos próximos bimestres mesmo
                       sem estar nos diários da escola, o sistema já o classificará automaticamente
-                      como <strong>Movimentação / Transferido</strong>.
+                      em <strong>Movimentações</strong>.
                     </div>
                   </div>
                 </label>
