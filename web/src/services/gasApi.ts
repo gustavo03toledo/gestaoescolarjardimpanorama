@@ -284,6 +284,8 @@ export const gasApi = {
       nomeAba?: string;
       turmaExibicao?: string;
       mudancas: Array<{
+        tipo?: string;
+        modoEdicaoManual?: boolean;
         linhaPlanilha?: number;
         nr: number;
         nome: string;

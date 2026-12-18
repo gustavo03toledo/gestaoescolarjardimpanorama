@@ -705,6 +705,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                 raBruto: m.raGravar
               });
               return {
+                tipo: m.tipo,
                 linhaPlanilha: m.linhaPlanilha,
                 nr: m.nr,
                 nome: limpo.nome || m.nome,
@@ -728,7 +729,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
       setMensagemSucesso(
         `Planilha "${comp.turmaPiloto.planilhaNome}" atualizada com sucesso no Google Sheets (${selecionadas.length} registro(s) aplicado(s))!`
       );
-      await carregarListasPilotoDoDrive(false);
+      await carregarListasPilotoDoDrive(false, { blocking: true });
     } catch (err: any) {
       alert('Erro ao atualizar planilha: ' + (err?.message || String(err)));
     } finally {
@@ -756,6 +757,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
               raBruto: m.raGravar
             });
             return {
+              tipo: m.tipo,
               linhaPlanilha: m.linhaPlanilha,
               nr: m.nr,
               nome: limpo.nome || m.nome,
@@ -787,7 +789,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
       setMensagemSucesso(
         `Atualização em lote concluída! ${lotes.length} Lista(s) Piloto atualizada(s) no Google Drive.`
       );
-      await carregarListasPilotoDoDrive(false);
+      await carregarListasPilotoDoDrive(false, { blocking: true });
     } catch (err: any) {
       alert('Erro na atualização em lote: ' + (err?.message || String(err)));
     } finally {
@@ -841,6 +843,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
             turmaExibicao: formEdicaoAluno.turmaExibicao,
             mudancas: [
               {
+                modoEdicaoManual: true,
                 linhaPlanilha: formEdicaoAluno.linhaPlanilha,
                 nr: formEdicaoAluno.nr,
                 nome: formEdicaoAluno.nome,
