@@ -32,10 +32,17 @@ import {
   ArrowRight,
   X
 } from 'lucide-react';
-import { gasApi, getGasDirectUrl, setGasDirectUrl } from './services/gasApi';
+import {
+  gasApi,
+  GasActivitySnapshot,
+  getGasDirectUrl,
+  setGasDirectUrl,
+  subscribeGasActivity
+} from './services/gasApi';
 import DeclaracaoFaltasView from './components/DeclaracaoFaltasView';
 import { DeclaracoesEscolaresView } from './components/DeclaracoesEscolaresView';
 import { AjudaConfigFlutuante } from './components/AjudaConfigFlutuante';
+import { GlobalLoadingOverlay } from './components/GlobalLoadingOverlay';
 import {
   ListaPilotoHeaderState,
   ListaPilotoSedView,
@@ -216,6 +223,11 @@ export default function App() {
   const [vinculos, setVinculos] = useState<VinculoAluno[]>([]);
 
   const [busyMessage, setBusyMessage] = useState<string>('');
+  const [gasActivity, setGasActivity] = useState<GasActivitySnapshot>({
+    totalCount: 0,
+    blockingCount: 0,
+    currentLabel: ''
+  });
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [successBanner, setSuccessBanner] = useState<string>('');
 
@@ -352,7 +364,9 @@ export default function App() {
   } | null>(null);
 
   useEffect(() => {
+    const unsubscribe = subscribeGasActivity(setGasActivity);
     carregarInicial();
+    return unsubscribe;
   }, []);
 
   function aplicarDadosBootstrap(boot: any) {
@@ -5830,6 +5844,18 @@ export default function App() {
           </div>
         </div>
       )}
+      {/* ====================================================================
+          OVERLAY GLOBAL DE CARREGAMENTO EVIDENTE (BLOQUEIA CLIQUES REPETIDOS)
+      ==================================================================== */}
+      <GlobalLoadingOverlay
+        blocking={!!busyMessage || buscandoRevisao || gasActivity.blockingCount > 0}
+        hasAnyActivity={!!busyMessage || buscandoRevisao || gasActivity.totalCount > 0}
+        message={
+          busyMessage ||
+          (buscandoRevisao ? 'Buscando aluno nos diários da escola...' : '') ||
+          gasActivity.currentLabel
+        }
+      />
     </div>
   );
 

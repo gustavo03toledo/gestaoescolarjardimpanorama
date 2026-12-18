@@ -11,6 +11,19 @@
   }
 }
 
+@keyframes sbf-indeterminate {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(340%);
+  }
+}
+
+.animate-sbf-indeterminate {
+  animation: sbf-indeterminate 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 @media print {
   @page {
     size: A4 portrait;
