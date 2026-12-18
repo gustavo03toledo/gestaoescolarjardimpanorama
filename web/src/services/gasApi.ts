@@ -16,6 +16,8 @@ export function getGasDirectUrl(): string {
 export function setGasDirectUrl(url: string) {
   if (url && url.trim()) {
     localStorage.setItem('SBF_GAS_WEBAPP_URL', url.trim());
+  } else {
+    localStorage.removeItem('SBF_GAS_WEBAPP_URL');
   }
 }
 
@@ -127,8 +129,11 @@ export const gasApi = {
     callGasApi('SALVAR_AJUSTE_FREQUENCIA', dados),
   registrarMovimentacaoAluno: (dados: PayloadMovimentacaoAluno) =>
     callGasApi('REGISTRAR_MOVIMENTACAO_ALUNO', dados),
-  salvarConfiguracaoMvp2: (dados: { limiteRevisao: number; maxCandidatos: number }) =>
-    callGasApi('SALVAR_CONFIGURACAO', dados),
+  salvarConfiguracaoMvp2: (dados: {
+    limiteSimilaridade?: number;
+    limiteRevisao?: number;
+    maxCandidatos: number;
+  }) => callGasApi('SALVAR_CONFIGURACAO', dados),
   listarContextoEscolasAnos: () =>
     callGasApi('LISTAR_CONTEXTO_ESCOLAS_ANOS'),
   selecionarOuCriarEscola: (dados: {

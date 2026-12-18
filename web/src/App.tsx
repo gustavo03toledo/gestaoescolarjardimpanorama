@@ -35,6 +35,7 @@ import {
 import { gasApi, getGasDirectUrl, setGasDirectUrl } from './services/gasApi';
 import DeclaracaoFaltasView from './components/DeclaracaoFaltasView';
 import { DeclaracoesEscolaresView } from './components/DeclaracoesEscolaresView';
+import { AjudaConfigFlutuante } from './components/AjudaConfigFlutuante';
 import {
   ListaPilotoHeaderState,
   ListaPilotoSedView,
@@ -229,9 +230,16 @@ export default function App() {
   // Estado Novo Processamento (PDF)
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [pdfBase64, setPdfBase64] = useState<string>('');
+  const [pdfInputKey, setPdfInputKey] = useState<number>(0);
   const [textoManual, setTextoManual] = useState<string>('');
   const [alunosPreview, setAlunosPreview] = useState<AlunoExtraidoPdf[]>([]);
   const [etapaProcessamento, setEtapaProcessamento] = useState<any>(null);
+  const [filtroBuscaDiarios, setFiltroBuscaDiarios] = useState<string>('');
+  const [ajudaConfigAberta, setAjudaConfigAberta] = useState<string | null>(null);
+
+  function toggleAjudaConfig(id: string) {
+    setAjudaConfigAberta((atual) => (atual === id ? null : id));
+  }
 
   // Estado Mesa de Conferencia & Split-View Revisao
   const [activeTabCiclo, setActiveTabCiclo] = useState<TabCicloId>('pendencias');
@@ -384,8 +392,11 @@ export default function App() {
         }
       }
       if (boot.dadosCiclo?.configuracao) {
-        setLimiteSimilaridade(Number(boot.dadosCiclo.configuracao.limiteRevisao || 0.82));
-        setMaxCandidatos(Number(boot.dadosCiclo.configuracao.maxCandidatos || 5));
+        const simCfg = boot.dadosCiclo.configuracao.similaridade || boot.dadosCiclo.configuracao;
+        setLimiteSimilaridade(
+          Number(simCfg.limiteRevisao || simCfg.limiteSimilaridade || 0.82)
+        );
+        setMaxCandidatos(Number(simCfg.maxCandidatos || 5));
       }
     }
   }
@@ -640,6 +651,7 @@ export default function App() {
       setSuccessBanner(
         `Pasta escaneada com sucesso${status?.pastaDiariosNome ? ` (${status.pastaDiariosNome})` : ''}: ${total} diário(s) suportado(s) encontrado(s).`
       );
+      invalidarCacheBootstrapLocal();
       await recarregarDadosCiclo();
     } catch (err: any) {
       setErrorMessage(err?.message || 'Falha ao escanear a pasta dos diários.');
@@ -684,6 +696,7 @@ export default function App() {
         }
       }
       setSuccessBanner('Índice de diários atualizado!');
+      invalidarCacheBootstrapLocal();
       const painel = await gasApi.obterPainelOperacional(anoReferencia, periodoId, pastaDiariosInput);
       setPainelOp(painel);
       await recarregarDadosCiclo();
@@ -795,7 +808,9 @@ export default function App() {
       setSuccessBanner(
         `Conferência concluída com sucesso! Aba oficial gerada: ${estado?.abaCiclo || ''}`
       );
+      invalidarCacheBootstrapLocal();
       await recarregarDadosCiclo(estado?.abaCiclo || '');
+      trocarAbaCiclo('pendencias');
       setActiveScreen('conferencia');
     } catch (err: any) {
       setErrorMessage(err?.message || 'Falha durante o processamento da lista.');
@@ -2590,9 +2605,18 @@ export default function App() {
                     </span>
                   </div>
                   {ciclosRegistrados.length === 0 ? (
-                    <p className="text-xs text-slate-500">
-                      Nenhum ciclo registrado em {anoReferencia}.
-                    </p>
+                    <div className="p-4 rounded-lg bg-slate-50 border border-dashed border-slate-200 text-center space-y-2">
+                      <p className="text-xs text-slate-500">
+                        Nenhum ciclo registrado em {anoReferencia}.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setActiveScreen('processamento')}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                      >
+                        Importar primeiro PDF
+                      </button>
+                    </div>
                   ) : (
                     <div className="space-y-2">
                       {ciclosRegistrados.map((c: any) => (
@@ -2601,9 +2625,14 @@ export default function App() {
                           onClick={() => {
                             setAbaCicloSelecionada(c.nomeAba);
                             recarregarDadosCiclo(c.nomeAba, true);
+                            trocarAbaCiclo('pendencias');
                             setActiveScreen('conferencia');
                           }}
-                          className="p-3 rounded-lg border border-slate-200 hover:border-emerald-500 cursor-pointer flex items-center justify-between transition"
+                          className={`p-3 rounded-lg border cursor-pointer flex items-center justify-between transition ${
+                            c.nomeAba === abaCicloSelecionada
+                              ? 'border-emerald-500 bg-emerald-50/40'
+                              : 'border-slate-200 hover:border-emerald-500'
+                          }`}
                         >
                           <div>
                             <div className="font-bold text-xs text-slate-900">{c.nomeAba}</div>
@@ -2660,7 +2689,16 @@ export default function App() {
                             (r) => classificarEtapaDiarioCliente(r) === 'FUNDAMENTAL'
                           ).length
                         }{' '}
-                        Fund.)
+                        Fund.
+                        {diariosRows.filter((r) => classificarEtapaDiarioCliente(r) === 'ESPECIAL')
+                          .length > 0
+                          ? ` • ${
+                              diariosRows.filter(
+                                (r) => classificarEtapaDiarioCliente(r) === 'ESPECIAL'
+                              ).length
+                            } Esp.`
+                          : ''}
+                        )
                       </span>
                     </div>
                     <div className="flex justify-between">
@@ -2758,85 +2796,184 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Agrupamento por Etapa (Educacao Infantil 60% vs Ensino Fundamental 75%) */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-white rounded-2xl border border-slate-200 p-5">
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="font-bold text-sm text-purple-900">
-                      Educação Infantil / Jardim (Limite Mínimo: 60%)
-                    </h3>
-                    <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-800">
-                      {
-                        diariosRows.filter((r) => classificarEtapaDiarioCliente(r) === 'INFANTIL')
-                          .length
-                      }{' '}
-                      diário(s)
-                    </span>
-                  </div>
-                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
-                    {diariosRows
-                      .filter((r) => classificarEtapaDiarioCliente(r) === 'INFANTIL')
-                      .map((r, i) => (
-                        <div key={i} className="py-2 flex items-center justify-between gap-2">
-                          <div>
-                            <div className="font-semibold text-slate-800">{r.Nome}</div>
-                            <div className="text-slate-400">{r.Caminho}</div>
-                          </div>
-                          <span
-                            className={`px-2 py-0.5 rounded font-semibold ${
-                              r.Status === 'PROCESSADO'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : r.Status === 'ERRO'
-                                ? 'bg-red-100 text-red-800'
-                                : 'bg-slate-100 text-slate-700'
-                            }`}
-                          >
-                            {r.Status}
-                          </span>
-                        </div>
-                      ))}
-                  </div>
-                </div>
+              {/* Resumo rapido + Busca nos Diarios */}
+              {(() => {
+                const termoDiario = filtroBuscaDiarios.trim().toLowerCase();
+                const diariosFiltrados = diariosRows.filter((r) =>
+                  !termoDiario
+                    ? true
+                    : `${r.Nome || ''} ${r.Caminho || ''} ${r.Status || ''}`
+                        .toLowerCase()
+                        .includes(termoDiario)
+                );
+                const diariosInfantil = diariosFiltrados.filter(
+                  (r) => classificarEtapaDiarioCliente(r) === 'INFANTIL'
+                );
+                const diariosFundamental = diariosFiltrados.filter(
+                  (r) => classificarEtapaDiarioCliente(r) === 'FUNDAMENTAL'
+                );
+                const diariosEspecial = diariosFiltrados.filter(
+                  (r) => classificarEtapaDiarioCliente(r) === 'ESPECIAL'
+                );
+                const totalErros = diariosRows.filter((r) => r.Status === 'ERRO').length;
+                const totalProcessados = diariosRows.filter(
+                  (r) => r.Status === 'PROCESSADO'
+                ).length;
 
-                <div className="bg-white rounded-2xl border border-slate-200 p-5">
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="font-bold text-sm text-blue-900">
-                      Ensino Fundamental 1º ao 5º Ano (Limite Mínimo: 75%)
-                    </h3>
-                    <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800">
-                      {
-                        diariosRows.filter(
-                          (r) => classificarEtapaDiarioCliente(r) === 'FUNDAMENTAL'
-                        ).length
-                      }{' '}
-                      diário(s)
-                    </span>
-                  </div>
-                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
-                    {diariosRows
-                      .filter((r) => classificarEtapaDiarioCliente(r) === 'FUNDAMENTAL')
-                      .map((r, i) => (
-                        <div key={i} className="py-2 flex items-center justify-between gap-2">
-                          <div>
-                            <div className="font-semibold text-slate-800">{r.Nome}</div>
-                            <div className="text-slate-400">{r.Caminho}</div>
+                const renderLinhaDiario = (r: any, i: number) => {
+                  const linkDrive =
+                    r.URL ||
+                    r['Arquivo URL'] ||
+                    (r['Arquivo ID'] || r.ArquivoId
+                      ? `https://drive.google.com/file/d/${r['Arquivo ID'] || r.ArquivoId}/view`
+                      : '');
+                  return (
+                    <div key={i} className="py-2 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-800 truncate flex items-center gap-1.5">
+                          <span className="truncate">{r.Nome}</span>
+                          {linkDrive && (
+                            <a
+                              href={linkDrive}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-slate-400 hover:text-emerald-600 shrink-0"
+                              title="Abrir diário no Google Drive"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+                        <div className="text-slate-400 truncate">{r.Caminho}</div>
+                        {r.Status === 'ERRO' && (r.Erro || r.Observacao || r.Mensagem) && (
+                          <div className="text-[11px] text-rose-600 mt-0.5">
+                            {r.Erro || r.Observacao || r.Mensagem}
                           </div>
-                          <span
-                            className={`px-2 py-0.5 rounded font-semibold ${
-                              r.Status === 'PROCESSADO'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : r.Status === 'ERRO'
-                                ? 'bg-red-100 text-red-800'
-                                : 'bg-slate-100 text-slate-700'
-                            }`}
+                        )}
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded font-semibold shrink-0 ${
+                          r.Status === 'PROCESSADO'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : r.Status === 'ERRO'
+                              ? 'bg-red-100 text-red-800'
+                              : 'bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        {r.Status || 'MAPEADO'}
+                      </span>
+                    </div>
+                  );
+                };
+
+                return (
+                  <>
+                    <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-bold text-slate-900">
+                          {diariosRows.length} diário(s)
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-semibold">
+                          {totalProcessados} processado(s)
+                        </span>
+                        {totalErros > 0 && (
+                          <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px] font-semibold">
+                            {totalErros} com erro
+                          </span>
+                        )}
+                        <span className="text-slate-500">
+                          Índice:{' '}
+                          <strong className="text-slate-800">
+                            {painelOp?.totalRegistrosIndiceAlunosDiarios ??
+                              painelOp?.totalLinhasIndice ??
+                              0}
+                          </strong>{' '}
+                          registros
+                        </span>
+                      </div>
+
+                      <div className="relative w-full sm:w-64">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                        <input
+                          type="text"
+                          value={filtroBuscaDiarios}
+                          onChange={(e) => setFiltroBuscaDiarios(e.target.value)}
+                          placeholder="Filtrar diário por turma ou pasta..."
+                          className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs"
+                        />
+                        {filtroBuscaDiarios && (
+                          <button
+                            type="button"
+                            onClick={() => setFiltroBuscaDiarios('')}
+                            className="absolute right-2 top-2 text-slate-400 hover:text-slate-700"
                           >
-                            {r.Status}
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Agrupamento por Etapa (Educacao Infantil 60% vs Ensino Fundamental 75% vs Especial) */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="bg-white rounded-xl border border-slate-200 p-4">
+                        <div className="flex items-center justify-between mb-3">
+                          <h3 className="font-bold text-sm text-purple-900">
+                            Educação Infantil / Jardim (Mín. 60%)
+                          </h3>
+                          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-800">
+                            {diariosInfantil.length} diário(s)
                           </span>
                         </div>
-                      ))}
-                  </div>
-                </div>
-              </div>
+                        <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
+                          {diariosInfantil.length === 0 ? (
+                            <div className="py-6 text-center text-slate-400">
+                              Nenhum diário da Educação Infantil encontrado.
+                            </div>
+                          ) : (
+                            diariosInfantil.map(renderLinhaDiario)
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="bg-white rounded-xl border border-slate-200 p-4">
+                        <div className="flex items-center justify-between mb-3">
+                          <h3 className="font-bold text-sm text-blue-900">
+                            Ensino Fundamental 1º ao 5º Ano (Mín. 75%)
+                          </h3>
+                          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800">
+                            {diariosFundamental.length} diário(s)
+                          </span>
+                        </div>
+                        <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
+                          {diariosFundamental.length === 0 ? (
+                            <div className="py-6 text-center text-slate-400">
+                              Nenhum diário do Ensino Fundamental encontrado.
+                            </div>
+                          ) : (
+                            diariosFundamental.map(renderLinhaDiario)
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {diariosEspecial.length > 0 && (
+                      <div className="bg-white rounded-xl border border-slate-200 p-4">
+                        <div className="flex items-center justify-between mb-3">
+                          <h3 className="font-bold text-sm text-teal-900">
+                            Educação Especial / AEE
+                          </h3>
+                          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-100 text-teal-800">
+                            {diariosEspecial.length} diário(s)
+                          </span>
+                        </div>
+                        <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 text-xs">
+                          {diariosEspecial.map(renderLinhaDiario)}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           )}
 
@@ -2935,6 +3072,7 @@ export default function App() {
                       Selecionar PDF do Bolsa Família
                     </span>
                     <input
+                      key={pdfInputKey}
                       type="file"
                       accept="application/pdf"
                       onChange={handleSelecionarPdf}
@@ -2968,10 +3106,16 @@ export default function App() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => setAlunosPreview([])}
+                        onClick={() => {
+                          setAlunosPreview([]);
+                          setPdfFile(null);
+                          setPdfBase64('');
+                          setTextoManual('');
+                          setPdfInputKey((k) => k + 1);
+                        }}
                         className="text-xs text-emerald-700 hover:underline font-medium"
                       >
-                        Limpar
+                        Limpar tudo
                       </button>
                     </div>
                     <div className="max-h-52 overflow-y-auto">
@@ -4935,12 +5079,44 @@ export default function App() {
           ================================================================ */}
           {activeScreen === 'configuracoes' && (
             <div className="max-w-4xl space-y-4">
+              <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Configurações — Bolsa Família e Estrutura Escolar
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Clique no botão <strong>Ajuda</strong> ao lado de qualquer bloco para abrir a
+                    explicação passo a passo do que configurar e o que cada opção faz.
+                  </p>
+                </div>
+                {ajudaConfigAberta && (
+                  <button
+                    type="button"
+                    onClick={() => setAjudaConfigAberta(null)}
+                    className="px-2.5 py-1 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-semibold"
+                  >
+                    Fechar ajuda aberta
+                  </button>
+                )}
+              </div>
+
               {/* 1. GESTAO DE ESCOLAS */}
               <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <School className="w-4 h-4 text-emerald-600" />
-                  Unidades Escolares
-                </h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <School className="w-4 h-4 text-emerald-600" />
+                    Unidades Escolares
+                  </h2>
+                  <AjudaConfigFlutuante
+                    id="escolas"
+                    abertoId={ajudaConfigAberta}
+                    onToggle={toggleAjudaConfig}
+                    titulo="Unidades Escolares"
+                    oqueConfigurar="Clique em uma escola da lista para ativá-la, use 'Nova Escola' para cadastrar outra unidade (com nome e link opcional da pasta de diários) ou digite um novo nome em 'Renomear Escola Ativa'."
+                    oqueFaz="Separa completamente os ciclos, diários, planilhas e vínculos de cada escola em pastas e bancos de dados próprios no Google Drive."
+                    dica="Se você usa o sistema em apenas uma escola, só precisa conferir se o nome dela está certinho aqui."
+                  />
+                </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                   {escolasRegistradas.map((esc) => {
@@ -5032,10 +5208,21 @@ export default function App() {
 
               {/* 1.5 VINCULAR IDS MANUAIS */}
               <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3.5">
-                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <Link2 className="w-4 h-4 text-amber-600" />
-                  Vincular Banco e Pastas Existentes (Drive)
-                </h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <Link2 className="w-4 h-4 text-amber-600" />
+                    Vincular Banco e Pastas Existentes (Drive)
+                  </h2>
+                  <AjudaConfigFlutuante
+                    id="ids-manuais"
+                    abertoId={ajudaConfigAberta}
+                    onToggle={toggleAjudaConfig}
+                    titulo="Vincular Banco e Pastas Existentes"
+                    oqueConfigurar="Cole o link completo (da barra do navegador) ou o ID do Google Drive da planilha Banco de Dados, da Pasta do Ano, da Pasta da Escola ou da Pasta de Saída — você pode preencher apenas o campo que quiser ajustar."
+                    oqueFaz="Conecta o sistema a pastas ou planilhas que já existiam no seu Google Drive, em vez de criar arquivos novos do zero."
+                    dica="Na rotina normal você não precisa mexer aqui porque o sistema cria essas pastas sozinho. Use apenas se quiser reaproveitar uma planilha ou pasta antiga."
+                  />
+                </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
@@ -5106,10 +5293,21 @@ export default function App() {
 
               {/* 2. GESTAO DE ANO LETIVO E VIRADA DE ANO */}
               <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-indigo-600" />
-                  Ano Letivo e Virada de Ano
-                </h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-indigo-600" />
+                    Ano Letivo e Virada de Ano
+                  </h2>
+                  <AjudaConfigFlutuante
+                    id="ano-letivo"
+                    abertoId={ajudaConfigAberta}
+                    onToggle={toggleAjudaConfig}
+                    titulo="Ano Letivo e Virada de Ano"
+                    oqueConfigurar="Clique no botão do ano que deseja consultar, ou digite o próximo ano (ex.: 2027), marque se quer copiar os vínculos NIS já aprendidos e clique em 'Abrir Ano'."
+                    oqueFaz="Cria uma pasta e uma planilha de Banco de Dados separada para o novo ano letivo, mantendo todos os bimestres do ano anterior guardados sem risco de mistura."
+                    dica="Deixe 'Copiar vínculos NIS do ano anterior' marcado para não ter que vincular manualmente de novo os alunos que continuam na escola."
+                  />
+                </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2.5">
@@ -5119,7 +5317,7 @@ export default function App() {
                         <button
                           key={ano}
                           type="button"
-                          onClick={() => handleAlternarAnoLetivo(ano)}
+                          onClick={() => handleAlternarAnoLetivo(ano, copiarVinculosNovoAno)}
                           className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
                             Number(ano) === Number(anoReferencia)
                               ? 'bg-indigo-600 text-white border-indigo-600'
@@ -5131,32 +5329,55 @@ export default function App() {
                       ))}
                     </div>
 
-                    <div className="pt-2 border-t border-slate-200 flex gap-2">
-                      <input
-                        type="number"
-                        min="2020"
-                        max="2100"
-                        value={novoAnoInput}
-                        onChange={(e) => setNovoAnoInput(Number(e.target.value))}
-                        className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-bold"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleAlternarAnoLetivo(novoAnoInput)}
-                        disabled={!!busyMessage}
-                        className="flex-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-50"
-                      >
-                        Abrir Ano {novoAnoInput}
-                      </button>
+                    <div className="pt-2 border-t border-slate-200 space-y-2">
+                      <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={copiarVinculosNovoAno}
+                          onChange={(e) => setCopiarVinculosNovoAno(e.target.checked)}
+                        />
+                        <span>Copiar vínculos NIS do ano anterior</span>
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          min="2020"
+                          max="2100"
+                          value={novoAnoInput}
+                          onChange={(e) => setNovoAnoInput(Number(e.target.value))}
+                          className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-bold"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleAlternarAnoLetivo(novoAnoInput, copiarVinculosNovoAno)
+                          }
+                          disabled={!!busyMessage}
+                          className="flex-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-50"
+                        >
+                          Abrir Ano {novoAnoInput}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
                   <div className="p-3.5 rounded-lg bg-rose-50/50 border border-rose-200 space-y-2.5 flex flex-col justify-between">
                     <div className="space-y-2">
-                      <h3 className="text-xs font-bold text-rose-900 flex items-center gap-1.5">
-                        <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
-                        Reiniciar Ciclos ({anoReferencia})
-                      </h3>
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-xs font-bold text-rose-900 flex items-center gap-1.5">
+                          <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
+                          Reiniciar Ciclos ({anoReferencia})
+                        </h3>
+                        <AjudaConfigFlutuante
+                          id="reiniciar-ciclos"
+                          abertoId={ajudaConfigAberta}
+                          onToggle={toggleAjudaConfig}
+                          titulo="Reiniciar Ciclos do Ano"
+                          oqueConfigurar="Escolha se quer salvar backup antes, manter os vínculos NIS salvos e manter o índice de diários já lido; depois clique em 'Zerar Ciclos'."
+                          oqueFaz="Limpa os bimestres processados do ano selecionado para começar a conferência do zero (útil após testes ou quando precisar refazer o ano inteiro)."
+                          dica="Mantenha 'Arquivar backup antes de zerar' e 'Manter vínculos de alunos (NIS)' marcados para trabalhar com segurança."
+                        />
+                      </div>
 
                       <label className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer">
                         <input
@@ -5175,6 +5396,15 @@ export default function App() {
                         />
                         <span>Manter vínculos de alunos (NIS)</span>
                       </label>
+
+                      <label className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={manterDiariosZerar}
+                          onChange={(e) => setManterDiariosZerar(e.target.checked)}
+                        />
+                        <span>Manter índice de diários já lido</span>
+                      </label>
                     </div>
 
                     <button
@@ -5189,9 +5419,23 @@ export default function App() {
                 </div>
               </div>
 
-              {/* 3. PARAMETROS E API */}
+              {/* 3. PARAMETROS DA CONFERENCIA */}
               <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-                <h2 className="text-sm font-bold text-slate-900">Parâmetros e Conexão API</h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Parâmetros da Conferência Automática
+                  </h2>
+                  <AjudaConfigFlutuante
+                    id="parametros-conferencia"
+                    abertoId={ajudaConfigAberta}
+                    onToggle={toggleAjudaConfig}
+                    titulo="Parâmetros da Conferência"
+                    oqueConfigurar="Informe a Similaridade Mínima (entre 0.50 e 0.99 — recomendado: 0.82) e o Máximo de Candidatos mostrados na busca de revisão (entre 1 e 20 — recomendado: 5), depois clique em 'Salvar Parâmetros'."
+                    oqueFaz="Define o quanto o nome do PDF do Bolsa Família precisa parecer com o nome no diário para o sistema sugerir automaticamente na revisão, e quantas opções parecidas aparecem para você escolher."
+                    dica="Quanto maior o número da similaridade (ex.: 0.90), mais exigente fica o sistema. Se muitos alunos forem para 'Não encontrados' por diferença de acento ou sobrenome abreviado, deixe em 0.80 ou 0.82."
+                  />
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -5209,7 +5453,7 @@ export default function App() {
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Máx. Candidatos na Revisão
+                      Máx. Candidatos na Revisão (1–20)
                     </label>
                     <input
                       type="number"
@@ -5221,84 +5465,130 @@ export default function App() {
                     />
                   </div>
                 </div>
+
                 <button
+                  type="button"
                   onClick={async () => {
-                    setBusyMessage('Salvando configurações...');
+                    setBusyMessage('Salvando parâmetros da conferência...');
+                    setErrorMessage('');
                     try {
                       await callGasConfigSave();
-                      setSuccessBanner('Configurações salvas!');
+                      invalidarCacheBootstrapLocal();
+                      setSuccessBanner('Parâmetros salvos com sucesso!');
                     } catch (e: any) {
                       setErrorMessage(e?.message || 'Erro ao salvar configuração.');
                     } finally {
                       setBusyMessage('');
                     }
                   }}
-                  className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold"
+                  disabled={!!busyMessage}
+                  className="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-50"
                 >
                   Salvar Parâmetros
                 </button>
+              </div>
 
-                <div className="pt-3 border-t border-slate-100 space-y-2">
+              {/* 4. CONEXAO API E MANUTENCAO */}
+              <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Conexão com o Google e Manutenção
+                  </h2>
+                  <AjudaConfigFlutuante
+                    id="conexao-manutencao"
+                    abertoId={ajudaConfigAberta}
+                    onToggle={toggleAjudaConfig}
+                    titulo="Conexão API e Manutenção"
+                    oqueConfigurar="Em 'URL /exec', deixe em branco para usar a conexão padrão do site, ou cole a URL publicada do Google Apps Script se estiver testando outra implantação. Abaixo, use 'Organizar Abas' ou 'Limpar Cache' apenas quando necessário."
+                    oqueFaz="A URL /exec informa onde está o servidor do Google que lê os diários e grava as planilhas. 'Organizar Abas' oculta abas técnicas na planilha do Drive para deixá-la limpa; 'Limpar Cache' apaga dados temporários antigos sem apagar configurações nem Listas Aprovadas."
+                    dica="Se o sistema já está carregando seus dados normalmente, você não precisa preencher a URL /exec."
+                  />
+                </div>
+
+                <div className="space-y-2">
                   <label className="block text-xs font-semibold text-slate-700">
-                    URL `/exec` Google Apps Script
+                    URL `/exec` do Google Apps Script (opcional)
                   </label>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <input
                       type="text"
                       value={gasUrlInput}
                       onChange={(e) => setGasUrlInput(e.target.value)}
-                      className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-mono"
+                      placeholder="https://script.google.com/macros/s/.../exec (deixe vazio para usar o padrão)"
+                      className="flex-1 min-w-[220px] px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-mono"
                     />
                     <button
+                      type="button"
                       onClick={() => {
                         setGasDirectUrl(gasUrlInput);
-                        setSuccessBanner('URL da API atualizada!');
+                        setSuccessBanner(
+                          gasUrlInput.trim()
+                            ? 'URL personalizada da API salva neste navegador!'
+                            : 'URL limpa — usando a conexão padrão do sistema.'
+                        );
                       }}
-                      className="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
+                      className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
                     >
                       Salvar URL
                     </button>
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 flex flex-wrap gap-2">
-                  <button
-                    onClick={async () => {
-                      setBusyMessage('Organizando abas do banco...');
-                      try {
-                        await gasApi.organizarAbas();
-                        setSuccessBanner('Abas técnicas ocultadas!');
-                      } finally {
-                        setBusyMessage('');
-                      }
-                    }}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold"
-                  >
-                    Organizar Abas
-                  </button>
+                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setBusyMessage('Organizando abas do banco...');
+                        setErrorMessage('');
+                        try {
+                          await gasApi.organizarAbas();
+                          setSuccessBanner('Abas técnicas organizadas e ocultadas!');
+                        } catch (err: any) {
+                          setErrorMessage(err?.message || 'Erro ao organizar abas do banco.');
+                        } finally {
+                          setBusyMessage('');
+                        }
+                      }}
+                      disabled={!!busyMessage}
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold disabled:opacity-50"
+                    >
+                      Organizar Abas
+                    </button>
 
-                  <button
-                    onClick={async () => {
-                      if (
-                        !window.confirm(
-                          'Deseja limpar os dados operacionais antigos do banco? (Configuração e Listas Aprovadas serão mantidas)'
-                        )
-                      ) {
-                        return;
-                      }
-                      setBusyMessage('Limpando banco operacional...');
-                      try {
-                        await gasApi.limparBanco(`LIMPAR_${Date.now()}`);
-                        setSuccessBanner('Banco operacional limpo!');
-                        await recarregarDadosCiclo('');
-                      } finally {
-                        setBusyMessage('');
-                      }
-                    }}
-                    className="px-3 py-1.5 rounded-lg border border-rose-300 hover:bg-rose-50 text-rose-700 text-xs font-semibold"
-                  >
-                    Limpar Cache
-                  </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (
+                          !window.confirm(
+                            'Deseja limpar os dados operacionais antigos do banco? (Configuração e Listas Aprovadas serão mantidas)'
+                          )
+                        ) {
+                          return;
+                        }
+                        setBusyMessage('Limpando banco operacional...');
+                        setErrorMessage('');
+                        try {
+                          await gasApi.limparBanco(`LIMPAR_${Date.now()}`);
+                          invalidarCacheBootstrapLocal();
+                          setSuccessBanner('Banco operacional limpo com sucesso!');
+                          await recarregarDadosCiclo('');
+                        } catch (err: any) {
+                          setErrorMessage(err?.message || 'Erro ao limpar banco operacional.');
+                        } finally {
+                          setBusyMessage('');
+                        }
+                      }}
+                      disabled={!!busyMessage}
+                      className="px-3 py-1.5 rounded-lg border border-rose-300 hover:bg-rose-50 text-rose-700 text-xs font-semibold disabled:opacity-50"
+                    >
+                      Limpar Cache
+                    </button>
+                  </div>
+
+                  <span className="text-[11px] text-slate-400">
+                    Listas Aprovadas e vínculos salvos são preservados.
+                  </span>
                 </div>
               </div>
             </div>
@@ -5545,6 +5835,7 @@ export default function App() {
 
   async function callGasConfigSave() {
     return gasApi.salvarConfiguracaoMvp2({
+      limiteSimilaridade,
       limiteRevisao: limiteSimilaridade,
       maxCandidatos
     });
