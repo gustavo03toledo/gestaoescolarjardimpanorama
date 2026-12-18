@@ -1561,6 +1561,11 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                                         {comp.novasMovimentacoesCount} mov.
                                       </span>
                                     )}
+                                    {comp.divergenciasDadosCount > 0 && (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-bold">
+                                        {comp.divergenciasDadosCount} RA/dados
+                                      </span>
+                                    )}
                                   </div>
                                 )}
 
@@ -1772,6 +1777,11 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                                             </span>
                                           )}
                                         </div>
+                                        {m.descricaoMudanca && (
+                                          <div className="text-[11px] text-indigo-700 font-medium mt-1">
+                                            {m.descricaoMudanca}
+                                          </div>
+                                        )}
                                       </td>
 
                                       <td className="py-3 px-2">

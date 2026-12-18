@@ -203,6 +203,34 @@ export function separarNomeERaEmbutido(params: {
   let dataNascimento = String(params.dataNascBruta || '').replace(/\s+/g, '').trim();
   let situacao = String(params.situacaoBruta || '').replace(/\s+/g, '').trim().toUpperCase();
 
+  // Sanitizar digRa e ufRa antes da extração (impede que UF como "SP" em digBruto bloqueie o dígito real)
+  if (digRa) {
+    digRa = digRa.replace(/^[-–/\s]+/, '');
+    if (UFS_BRASIL.has(digRa)) {
+      if (!ufRa) ufRa = digRa;
+      digRa = '';
+    } else if (!/^[0-9X]$/i.test(digRa)) {
+      const mDigUf = digRa.match(/^([0-9X])([A-Z]{2})$/i);
+      if (mDigUf && UFS_BRASIL.has(mDigUf[2].toUpperCase())) {
+        digRa = mDigUf[1].toUpperCase();
+        if (!ufRa) ufRa = mDigUf[2].toUpperCase();
+      } else {
+        const apenasDigValido = digRa.replace(/[^0-9X]/gi, '');
+        digRa = apenasDigValido.length === 1 ? apenasDigValido.toUpperCase() : '';
+      }
+    }
+  }
+  if (ufRa && !UFS_BRASIL.has(ufRa)) {
+    const mDigComUf = ufRa.match(/^([0-9X])([A-Z]{2})$/i);
+    if (mDigComUf && UFS_BRASIL.has(mDigComUf[2].toUpperCase())) {
+      if (!digRa) digRa = mDigComUf[1].toUpperCase();
+      ufRa = mDigComUf[2].toUpperCase();
+    } else if (/^[0-9X]$/i.test(ufRa)) {
+      if (!digRa) digRa = ufRa.toUpperCase();
+      ufRa = '';
+    }
+  }
+
   // 1. Se o nome contém um número de RA (6 a 16 dígitos, com ou sem pontos/zeros à esquerda)
   const matchRaNoNome = nome.match(
     /^(?:(.*?)\s+(?:R\.?A\.?\s*:?\s*)?|(?:R\.?A\.?\s*:?\s*)?)(\d[\d.]{4,15}\d)(?:\s*(.*))?$/i
@@ -389,21 +417,78 @@ export async function extrairRelatorioSedDeArquivoPdf(file: File): Promise<{
     const mOutros = headerText.match(/Outros:\s*(\d+)/i);
     const mCad = headerText.match(/Cadastrados:\s*(\d+)/i);
 
-    // Detectar dinamicamente o X inicial da coluna RA pelo cabeçalho da tabela, se presente
-    let xRaLimite = 200;
-    for (const line of visualLines) {
-      if (line.y > 745 || line.y < 690) continue;
+    // Detectar dinamicamente as posições X de todas as colunas pelo cabeçalho da tabela desta página
+    // (o PDF da SED ajusta a largura das colunas em cada turma conforme o tamanho dos nomes)
+    let xSerieEnd = 35;
+    let xNrEnd = 58;
+    let xRaStart = 190;
+    let xDigStart = 255;
+    let xUfStart = 292;
+    let xNascStart = 330;
+    let xSitStart = 390;
+    let xMovStart = 440;
+    let xDefStart = 512;
+    let yHeaderTabela = 0;
+
+    for (let li = 0; li < visualLines.length; li++) {
+      const line = visualLines[li];
+      if (line.y > 768 || line.y < 685) continue;
       const textoLinha = line.items.map((i) => i.str).join(' ');
       if (/\bNome\b/i.test(textoLinha) && /\bRA\b/i.test(textoLinha)) {
-        const raHeader = line.items.find(
-          (i) => /^R\.?A\.?$/i.test(i.str) && i.x >= 165 && i.x <= 265
+        yHeaderTabela = line.y;
+        const proxLinha = visualLines[li + 1];
+        const itensCabecalho =
+          proxLinha && line.y - proxLinha.y <= 15
+            ? [...line.items, ...proxLinha.items]
+            : line.items;
+
+        const hNr = line.items.find((i) => /^Nr\.?$/i.test(i.str) && i.x >= 25 && i.x <= 65);
+        const hRa = line.items.find((i) => /^R\.?A\.?$/i.test(i.str) && i.x >= 165 && i.x <= 270);
+        const hDig = line.items.find((i) => /^Dig\.?$/i.test(i.str) && i.x >= 240 && i.x <= 320);
+        const hUf = line.items.find((i) => /^UF$/i.test(i.str) && i.x >= 275 && i.x <= 350);
+        const hNasc = itensCabecalho.find(
+          (i) => /^Nascimento$/i.test(i.str) && i.x >= 315 && i.x <= 410
         );
-        if (raHeader) {
-          xRaLimite = Math.max(175, Math.round(raHeader.x) - 8);
+        const hSit = line.items.find((i) => /^Situa/i.test(i.str) && i.x >= 375 && i.x <= 460);
+        const hMov = itensCabecalho.find(
+          (i) => /^Movimenta/i.test(i.str) && i.x >= 425 && i.x <= 515
+        );
+        const hDef = line.items.find((i) => /^Defici/i.test(i.str) && i.x >= 500);
+
+        if (hNr) {
+          xSerieEnd = Math.max(28, hNr.x - 8);
+          xNrEnd = Math.min(62, hNr.x + 18);
+        }
+        if (hRa) {
+          xRaStart = Math.max(165, Math.round(hRa.x) - 30);
+        }
+        if (hDig) {
+          xDigStart = Math.round(hDig.x) - 10;
+        }
+        if (hUf && hDig) {
+          xUfStart = Math.round((hDig.x + hUf.x) / 2) + 5;
+        } else if (hUf) {
+          xUfStart = Math.round(hUf.x) - 8;
+        }
+        if (hNasc && hUf) {
+          xNascStart = Math.round((hUf.x + hNasc.x) / 2) + 4;
+        } else if (hNasc) {
+          xNascStart = Math.round(hNasc.x) - 10;
+        }
+        if (hSit) {
+          xSitStart = Math.round(hSit.x) - 14;
+        }
+        if (hMov) {
+          xMovStart = Math.round(hMov.x) - 14;
+        }
+        if (hDef) {
+          xDefStart = Math.round(hDef.x) - 22;
         }
         break;
       }
     }
+
+    const yBodyMax = yHeaderTabela > 0 ? yHeaderTabela - 12 : 732;
 
     const bodyLines: Array<{
       y: number;
@@ -414,11 +499,12 @@ export async function extrairRelatorioSedDeArquivoPdf(file: File): Promise<{
     }> = [];
 
     for (const line of visualLines) {
-      if (line.y > 732 || line.y < 28) continue;
+      if (line.y > yBodyMax || line.y < 24) continue;
       const joinedLine = line.items.map((i) => i.str).join(' ');
       if (
         /\bNome\s+do\s+Aluno\b/i.test(joinedLine) ||
         (/\bDig\.?\s*RA\b/i.test(joinedLine) && /\bSitua[cç][aã]o\b/i.test(joinedLine)) ||
+        (/\bNascimento\b/i.test(joinedLine) && /\bMovimenta[cç][aã]o\b/i.test(joinedLine)) ||
         /\bP[aá]gina\s+\d+/i.test(joinedLine) ||
         /^Secretaria\s+da\s+Educa/i.test(joinedLine) ||
         /https?:\/\//i.test(joinedLine)
@@ -429,19 +515,24 @@ export async function extrairRelatorioSedDeArquivoPdf(file: File): Promise<{
       const normItems: { x: number; str: string }[] = [];
       for (const it of line.items) {
         const mNrNome =
-          it.x >= 33 && it.x < 62 ? it.str.match(/^(\d{1,3})\s+([A-ZÀ-Ÿ].*)$/i) : null;
+          it.x >= xSerieEnd - 2 && it.x < xNrEnd + 4
+            ? it.str.match(/^(\d{1,3})\s+([A-ZÀ-Ÿ].*)$/i)
+            : null;
         if (mNrNome) {
           normItems.push({ x: it.x, str: mNrNome[1] });
-          normItems.push({ x: Math.max(60, it.x + 18), str: mNrNome[2] });
+          normItems.push({ x: Math.max(xNrEnd + 2, it.x + 18), str: mNrNome[2] });
         } else {
           normItems.push(it);
         }
       }
 
-      const serieItem = normItems.find((i) => i.x < 35 && /^\d+$/.test(i.str));
-      const nrItem = normItems.find((i) => i.x >= 35 && i.x < 58 && /^\d{1,3}$/.test(i.str));
+      const serieItem = normItems.find((i) => i.x < xSerieEnd && /^\d+$/.test(i.str));
+      const nrItem = normItems.find(
+        (i) => i.x >= xSerieEnd && i.x < xNrEnd && /^\d{1,3}$/.test(i.str)
+      );
+      const joinedCompact = joinedLine.replace(/\s+/g, '');
       const temDataOuRa =
-        /\b\d{2}\/\d{2}\/\d{4}\b/.test(joinedLine) || /\b0*\d{6,14}\b/.test(joinedLine);
+        /\d{2}\/\d{2}\/\d{4}/.test(joinedCompact) || /\b0*\d{6,14}\b/.test(joinedLine);
 
       const isAnchor = Boolean(nrItem && (serieItem || temDataOuRa));
       bodyLines.push({
@@ -462,23 +553,33 @@ export async function extrairRelatorioSedDeArquivoPdf(file: File): Promise<{
       const sitParts: string[] = [];
 
       for (const i of items) {
-        if (i.x < 58 || i.x >= 445) continue;
-        if (i.x >= 395) {
-          sitParts.push(i.str);
-        } else if (i.x >= 330) {
-          nascParts.push(i.str);
-        } else if (i.x >= 300) {
-          ufParts.push(i.str);
-        } else if (i.x >= 273) {
-          if (itemPareceRaIsolado(i.str)) {
-            raParts.push(i.str);
+        if (i.x < xNrEnd || i.x >= xMovStart) continue;
+        const sTrim = i.str.trim();
+        const sUp = sTrim.toUpperCase();
+
+        if (i.x >= xSitStart) {
+          sitParts.push(sTrim);
+        } else if (i.x >= xNascStart) {
+          nascParts.push(sTrim);
+        } else if (i.x >= xUfStart) {
+          // Proteção semântica: se um dígito [0-9X] cair na borda da UF, ele é Dig. RA
+          if (/^[0-9X]$/i.test(sTrim) && digParts.length === 0) {
+            digParts.push(sUp);
           } else {
-            digParts.push(i.str);
+            ufParts.push(sUp);
           }
-        } else if (i.x >= xRaLimite || (i.x >= 165 && itemPareceRaIsolado(i.str))) {
-          raParts.push(i.str);
+        } else if (i.x >= xDigStart) {
+          if (itemPareceRaIsolado(sTrim)) {
+            raParts.push(sTrim);
+          } else if (UFS_BRASIL.has(sUp)) {
+            ufParts.push(sUp);
+          } else {
+            digParts.push(sUp);
+          }
+        } else if (i.x >= xRaStart || (i.x >= 155 && itemPareceRaIsolado(sTrim))) {
+          raParts.push(sTrim);
         } else {
-          nomeParts.push(i.str);
+          nomeParts.push(sTrim);
         }
       }
 
@@ -500,12 +601,12 @@ export async function extrairRelatorioSedDeArquivoPdf(file: File): Promise<{
       const line = bodyLines[aIdx];
       const parsed = extrairCamposDeItens(line.items);
       const movRaw = line.items
-        .filter((i) => i.x >= 445 && i.x < 515)
+        .filter((i) => i.x >= xMovStart && i.x < xDefStart)
         .map((i) => i.str)
         .join('')
         .trim();
       const defRaw = line.items
-        .filter((i) => i.x >= 515)
+        .filter((i) => i.x >= xDefStart)
         .map((i) => i.str)
         .join(' ')
         .trim();
@@ -566,12 +667,12 @@ export async function extrairRelatorioSedDeArquivoPdf(file: File): Promise<{
         const alvo = alunosPagina[targetPos];
         const extra = extrairCamposDeItens(line.items);
         const movExtra = line.items
-          .filter((it) => it.x >= 445 && it.x < 515)
+          .filter((it) => it.x >= xMovStart && it.x < xDefStart)
           .map((it) => it.str)
           .join('')
           .trim();
         const defExtra = line.items
-          .filter((it) => it.x >= 515)
+          .filter((it) => it.x >= xDefStart)
           .map((it) => it.str)
           .join(' ')
           .trim();
@@ -1003,9 +1104,28 @@ function extrairTokensSignificativosNome(nomeNorm: string): string[] {
     .filter((t) => t.length >= 2 && !CONECTORES_NOME_IGNORAR.has(t));
 }
 
+function similaridadeTokenLevenshtein(a: string, b: string): number {
+  if (a === b) return 1;
+  const maxLen = Math.max(a.length, b.length);
+  if (!maxLen) return 1;
+  const dp: number[] = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const temp = dp[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+      prev = temp;
+    }
+  }
+  return 1 - dp[b.length] / maxLen;
+}
+
 /**
- * Compara dois nomes de forma segura contra homônimos de primeiro nome.
- * NUNCA aceita apenas primeiro nome igual (ex: "MARIA CLARA SANTOS" vs "MARIA EDUARDA OLIVEIRA").
+ * Compara dois nomes de forma segura contra homônimos de primeiro nome e gêmeos.
+ * NUNCA aceita apenas primeiro nome igual (ex: "MARIA CLARA SANTOS" vs "MARIA EDUARDA OLIVEIRA")
+ * e NUNCA confunde gêmeos com mesmo primeiro nome + mesmos sobrenomes (ex: "ANA CLARA CARVALHO DE JESUS" vs "ANA JULIA CARVALHO DE JESUS").
  */
 function nomesCompativeisVariacaoLeve(
   nomePilotoBruto: string,
@@ -1022,28 +1142,35 @@ function nomesCompativeisVariacaoLeve(
   const tSed = extrairTokensSignificativosNome(nSed);
   if (tPiloto.length < 2 || tSed.length < 2) return false;
 
-  // Primeiro nome E último sobrenome precisam coincidir
-  const mesmoPrimeiro = tPiloto[0] === tSed[0];
-  const mesmoUltimo = tPiloto[tPiloto.length - 1] === tSed[tSed.length - 1];
-  if (!mesmoPrimeiro || !mesmoUltimo) return false;
+  // Primeiro nome E último sobrenome precisam coincidir (ou ser variação ortográfica mínima, ex: EMANUELY/EMANUELLY)
+  const simPrimeiro = similaridadeTokenLevenshtein(tPiloto[0], tSed[0]);
+  const simUltimo = similaridadeTokenLevenshtein(
+    tPiloto[tPiloto.length - 1],
+    tSed[tSed.length - 1]
+  );
+  if (simPrimeiro < 0.8 || simUltimo < 0.8) return false;
 
-  const setPiloto = new Set(tPiloto);
-  const setSed = new Set(tSed);
-  let comuns = 0;
-  for (const tok of setPiloto) {
-    if (setSed.has(tok)) comuns++;
+  // Caso A: mesma quantidade de palavras -> cada palavra deve ser igual ou variação ortográfica muito próxima (>= 0.80)
+  // Isso bloqueia gêmeos como ANA CLARA CARVALHO DE JESUS vs ANA JULIA CARVALHO DE JESUS (CLARA vs JULIA = 0.20)
+  if (tPiloto.length === tSed.length) {
+    let diferencas = 0;
+    for (let i = 0; i < tPiloto.length; i++) {
+      const sim = similaridadeTokenLevenshtein(tPiloto[i], tSed[i]);
+      if (sim < 0.8) return false;
+      if (tPiloto[i] !== tSed[i]) diferencas++;
+    }
+    return diferencas <= 2;
   }
 
-  const menor = Math.min(setPiloto.size, setSed.size);
-  const maior = Math.max(setPiloto.size, setSed.size);
-  const jaccard = comuns / maior;
-  const contencao = comuns / menor;
-
-  // Sobreposição forte de tokens (ex: um nome tem 1 preposição ou sobrenome intermediário a mais)
-  if (jaccard >= 0.75) return true;
-
-  // Nome abreviado/encurtado na planilha (todos os termos do menor aparecem no maior) + confirmação extra de Nº e nascimento
-  if (contencao === 1 && mesmoNr && mesmaDataNasc) return true;
+  // Caso B: um nome é versão abreviada/encurtada do outro (todos os termos do menor aparecem no maior com sim >= 0.85)
+  const menor = tPiloto.length < tSed.length ? tPiloto : tSed;
+  const maior = tPiloto.length < tSed.length ? tSed : tPiloto;
+  const todosDoMenorNoMaior = menor.every((tokMenor) =>
+    maior.some((tokMaior) => similaridadeTokenLevenshtein(tokMenor, tokMaior) >= 0.85)
+  );
+  if (todosDoMenorNoMaior && (mesmaDataNasc || (mesmoNr && menor.length >= 3))) {
+    return true;
+  }
 
   return false;
 }
