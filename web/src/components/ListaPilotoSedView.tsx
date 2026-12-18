@@ -64,6 +64,8 @@ import {
 
 const STORAGE_KEY_PASTA_PILOTO = 'SBF_PASTA_LISTA_PILOTO_INPUT';
 const SESSION_CACHE_TURMAS_PILOTO = 'SBF_CACHE_TURMAS_PILOTO_V1';
+const SESSION_CACHE_TURMAS_PILOTO_META = 'SBF_CACHE_TURMAS_PILOTO_META_V1';
+const PILOTO_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutos para navegação fluida sem recarregar a cada troca de aba
 
 export type SubTabListaPilotoId =
   | 'conferencia'
@@ -235,12 +237,31 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
   const [pastaInput, setPastaInput] = useState<string>(
     () => localStorage.getItem(STORAGE_KEY_PASTA_PILOTO) || ''
   );
-  const [pastaNome, setPastaNome] = useState<string>('');
-  const [pastaUrl, setPastaUrl] = useState<string>('');
+  const [pastaNome, setPastaNome] = useState<string>(() => {
+    try {
+      const raw = sessionStorage.getItem(SESSION_CACHE_TURMAS_PILOTO_META);
+      if (raw) return JSON.parse(raw)?.pastaNome || '';
+    } catch {}
+    return '';
+  });
+  const [pastaUrl, setPastaUrl] = useState<string>(() => {
+    try {
+      const raw = sessionStorage.getItem(SESSION_CACHE_TURMAS_PILOTO_META);
+      if (raw) return JSON.parse(raw)?.pastaUrl || '';
+    } catch {}
+    return '';
+  });
   const [turmasPiloto, setTurmasPiloto] = useState<TurmaListaPilotoDrive[]>(() => {
     try {
       const cached = sessionStorage.getItem(SESSION_CACHE_TURMAS_PILOTO);
-      if (cached) return JSON.parse(cached);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return normalizarTurmasPeloNomeDaPlanilha(parsed).sort((a, b) =>
+            a.turmaExibicao.localeCompare(b.turmaExibicao, 'pt-BR', { numeric: true })
+          );
+        }
+      }
     } catch {}
     return [];
   });
@@ -328,7 +349,24 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
   }
 
   useEffect(() => {
-    carregarListasPilotoDoDrive(false);
+    if (turmasPiloto.length > 0) {
+      let cacheFresco = false;
+      try {
+        const rawMeta = sessionStorage.getItem(SESSION_CACHE_TURMAS_PILOTO_META);
+        const savedAt = rawMeta ? Number(JSON.parse(rawMeta)?.savedAt || 0) : 0;
+        cacheFresco = savedAt > 0 && Date.now() - savedAt < PILOTO_CACHE_TTL_MS;
+      } catch {}
+      if (cacheFresco) {
+        if (!turmaSelecionadaConsulta && turmasPiloto[0]) {
+          setTurmaSelecionadaConsulta(turmasPiloto[0].idUnico);
+        }
+        return;
+      }
+      // Cache expirado: mantém dados visíveis imediatamente e atualiza em segundo plano sem travar
+      carregarListasPilotoDoDrive(false, { blocking: false });
+      return;
+    }
+    carregarListasPilotoDoDrive(false, { blocking: false });
   }, []);
 
   useEffect(() => {
@@ -394,7 +432,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
       salasOkCount: resumo.salasOk.length,
       salasComMudancaCount: resumo.salasComAlteracao.length,
       carregandoPiloto,
-      onSincronizarDrive: () => carregarListasPilotoDoDrive(false)
+      onSincronizarDrive: () => carregarListasPilotoDoDrive(false, { blocking: true })
     });
   }, [
     pastaNome,
@@ -456,7 +494,10 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
     return mapa;
   }, [dadosCicloBolsa, vinculosBolsa]);
 
-  async function carregarListasPilotoDoDrive(forcarInputUsuario: boolean) {
+  async function carregarListasPilotoDoDrive(
+    forcarInputUsuario: boolean,
+    opcoes?: { blocking?: boolean }
+  ) {
     setCarregandoPiloto(true);
     setErroPiloto('');
     setMensagemSucesso('');
@@ -465,7 +506,9 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
       if (forcarInputUsuario && linkEnviar) {
         localStorage.setItem(STORAGE_KEY_PASTA_PILOTO, linkEnviar);
       }
-      const resp = await gasApi.escanearListasPiloto(linkEnviar);
+      const resp = await gasApi.escanearListasPiloto(linkEnviar, {
+        blocking: opcoes?.blocking ?? forcarInputUsuario
+      });
       if (resp && resp.configurado) {
         const normalizadas = normalizarTurmasPeloNomeDaPlanilha(resp.turmas || []);
         normalizadas.sort((a, b) =>
@@ -475,8 +518,21 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
         if (normalizadas.length > 0 && !turmaSelecionadaConsulta) {
           setTurmaSelecionadaConsulta(normalizadas[0].idUnico);
         }
-        setPastaNome(resp.pastaNome || 'Pasta de Listas Piloto');
-        setPastaUrl(resp.pastaUrl || '');
+        const nomeResolvido = resp.pastaNome || 'Pasta de Listas Piloto';
+        const urlResolvida = resp.pastaUrl || '';
+        setPastaNome(nomeResolvido);
+        setPastaUrl(urlResolvida);
+        try {
+          sessionStorage.setItem(
+            SESSION_CACHE_TURMAS_PILOTO_META,
+            JSON.stringify({
+              savedAt: Date.now(),
+              pastaNome: nomeResolvido,
+              pastaUrl: urlResolvida,
+              pastaListaPilotoId: resp.pastaListaPilotoId || ''
+            })
+          );
+        } catch {}
         if (!pastaInput && resp.pastaListaPilotoId) {
           setPastaInput(resp.pastaUrl || resp.pastaListaPilotoId);
           localStorage.setItem(
@@ -2735,7 +2791,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
           escolaNome={escolaNome}
           anoReferencia={anoReferencia}
           carregandoPiloto={carregandoPiloto}
-          onSincronizarDrive={() => carregarListasPilotoDoDrive(false)}
+          onSincronizarDrive={() => carregarListasPilotoDoDrive(false, { blocking: true })}
           onSelecionarTurmaParaConsultar={(idUnico) => {
             setTurmaSelecionadaConsulta(idUnico);
             setSubTab('turmas');

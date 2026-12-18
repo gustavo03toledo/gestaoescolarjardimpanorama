@@ -151,7 +151,7 @@ export default function App() {
   useEffect(() => {
     if (turmasPilotoGlobal.length === 0) {
       gasApi
-        .escanearListasPiloto()
+        .escanearListasPiloto(undefined, { blocking: false })
         .then((resp) => {
           if (resp?.configurado && resp.turmas?.length) {
             setTurmasPilotoGlobal(resp.turmas);
@@ -159,6 +159,15 @@ export default function App() {
               sessionStorage.setItem(
                 'SBF_CACHE_TURMAS_PILOTO_V1',
                 JSON.stringify(resp.turmas)
+              );
+              sessionStorage.setItem(
+                'SBF_CACHE_TURMAS_PILOTO_META_V1',
+                JSON.stringify({
+                  savedAt: Date.now(),
+                  pastaNome: resp.pastaNome || 'Pasta de Listas Piloto',
+                  pastaUrl: resp.pastaUrl || '',
+                  pastaListaPilotoId: resp.pastaListaPilotoId || ''
+                })
               );
             } catch {}
           }
@@ -460,9 +469,15 @@ export default function App() {
     }
   }
 
-  async function recarregarDadosCiclo(abaAlvo?: string, usarCacheInstantaneo = false) {
+  async function recarregarDadosCiclo(
+    abaAlvo?: string,
+    usarCacheInstantaneo = false,
+    silencioso = false
+  ) {
     const aba = typeof abaAlvo === 'string' ? abaAlvo : abaCicloSelecionada;
-    setErrorMessage('');
+    if (!silencioso) {
+      setErrorMessage('');
+    }
 
     let exibiuCache = false;
     if (usarCacheInstantaneo && aba) {
@@ -480,7 +495,7 @@ export default function App() {
       }
     }
 
-    if (!exibiuCache) {
+    if (!exibiuCache && !silencioso) {
       setBusyMessage('Atualizando dados do ciclo...');
     }
 
@@ -500,9 +515,13 @@ export default function App() {
         }
       }
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Falha ao carregar dados do ciclo.');
+      if (!silencioso) {
+        setErrorMessage(err?.message || 'Falha ao carregar dados do ciclo.');
+      }
     } finally {
-      setBusyMessage('');
+      if (!silencioso) {
+        setBusyMessage('');
+      }
     }
   }
 
@@ -1152,19 +1171,54 @@ export default function App() {
     setAjusteDiretoPendenciaAberto(true);
   }
 
+  function removerPendenciaLocalOtimista(alunoAlvo: any) {
+    if (!alunoAlvo) return;
+    const chaveAlvo = obterChaveAlunoCiclo(alunoAlvo);
+    setDadosCiclo((prev: any) => {
+      if (!prev?.visoes) return prev;
+      const naoEncOrig: any[] = prev.visoes?.naoEncontrados?.rows || [];
+      const revOrig: any[] = prev.visoes?.revisar?.rows || [];
+      const naoEncNovo = naoEncOrig.filter((r) => obterChaveAlunoCiclo(r) !== chaveAlvo);
+      const revNovo = revOrig.filter((r) => obterChaveAlunoCiclo(r) !== chaveAlvo);
+      return {
+        ...prev,
+        resumo: {
+          ...(prev.resumo || {}),
+          naoEncontrados: naoEncNovo.length,
+          revisar: revNovo.length,
+          pendencias: naoEncNovo.length + revNovo.length
+        },
+        visoes: {
+          ...prev.visoes,
+          naoEncontrados: {
+            ...(prev.visoes.naoEncontrados || {}),
+            rows: naoEncNovo,
+            total: naoEncNovo.length
+          },
+          revisar: {
+            ...(prev.visoes.revisar || {}),
+            rows: revNovo,
+            total: revNovo.length
+          }
+        }
+      };
+    });
+  }
+
   async function handleSalvarAjusteDiretoPendencia() {
     if (!alunoRevisaoSel) return;
+    const alunoAlvo = alunoRevisaoSel;
     const origemAtiva = alunoRevinculacaoOrigem;
-    const proximo = origemAtiva ? null : obterProximoAlunoDaFila(alunoRevisaoSel);
+    const proximo = origemAtiva ? null : obterProximoAlunoDaFila(alunoAlvo);
     setBusyMessage('Salvando ajuste direto de frequência na aba oficial do ciclo...');
     setErrorMessage('');
     try {
       await gasApi.salvarAjusteFrequencia({
         abaCiclo: abaCicloSelecionada,
-        nomeBolsa: alunoRevisaoSel['Nome no Bolsa Familia'],
-        nisBolsa: alunoRevisaoSel['NIS Bolsa Familia'] || '',
-        ordemOriginal: alunoRevisaoSel['Ordem original'] || '',
-        turma: formAjustePendencia.turma || alunoRevisaoSel['Turma'] || '',
+        nomeBolsa: alunoAlvo['Nome no Bolsa Familia'],
+        nisBolsa: alunoAlvo['NIS Bolsa Familia'] || '',
+        ordemOriginal: alunoAlvo['Ordem original'] || '',
+        turma: formAjustePendencia.turma || alunoAlvo['Turma'] || '',
         presencasMes1: formAjustePendencia.presencasMes1,
         faltasMes1: formAjustePendencia.faltasMes1,
         presencasMes2: formAjustePendencia.presencasMes2,
@@ -1172,11 +1226,11 @@ export default function App() {
         observacao: formAjustePendencia.observacao
       });
       setAjusteDiretoPendenciaAberto(false);
+      removerPendenciaLocalOtimista(alunoAlvo);
       setSuccessBanner(
-        `Frequência atualizada diretamente para ${alunoRevisaoSel['Nome no Bolsa Familia']}.`
+        `Frequência atualizada diretamente para ${alunoAlvo['Nome no Bolsa Familia']}.`
       );
       invalidarCacheBootstrapLocal();
-      await recarregarDadosCiclo();
       if (origemAtiva) {
         setAlunoRevinculacaoOrigem(null);
         setAlunoRevisaoSel(null);
@@ -1186,6 +1240,7 @@ export default function App() {
       } else {
         setAlunoRevisaoSel(null);
       }
+      void recarregarDadosCiclo(abaCicloSelecionada, false, true);
     } catch (err: any) {
       setErrorMessage(err?.message || 'Erro ao salvar ajuste direto de frequência.');
     } finally {
@@ -1224,29 +1279,30 @@ export default function App() {
   async function handleConfirmarRevisao() {
     const cand = candidatosRevisao[candidatoSelIndex];
     if (!alunoRevisaoSel || !cand) return;
+    const alunoAlvo = alunoRevisaoSel;
     const origemAtiva = alunoRevinculacaoOrigem;
+    const proximo = origemAtiva ? null : obterProximoAlunoDaFila(alunoAlvo);
     setBusyMessage('Confirmando vínculo no diário e memorizando por NIS...');
     setErrorMessage('');
     try {
       await gasApi.confirmarCorrecao({
         abaCiclo: abaCicloSelecionada,
-        aluno: alunoRevisaoSel,
+        aluno: alunoAlvo,
         candidato: cand,
-        nomeBolsa: alunoRevisaoSel['Nome no Bolsa Familia'],
-        nisBolsa: alunoRevisaoSel['NIS Bolsa Familia'],
+        nomeBolsa: alunoAlvo['Nome no Bolsa Familia'],
+        nisBolsa: alunoAlvo['NIS Bolsa Familia'],
         serie: buscaRevSerie,
         turma: buscaRevTurma || cand.turma,
         numeroChamada: buscaRevChamada || cand.numeroChamada,
         observacao: buscaRevObs
       });
-      const proximo = origemAtiva ? null : obterProximoAlunoDaFila(alunoRevisaoSel);
+      removerPendenciaLocalOtimista(alunoAlvo);
       setSuccessBanner(
-        `Aluno "${alunoRevisaoSel['Nome no Bolsa Familia']}" vinculado à turma ${cand.turma} e memorizado por NIS.`
+        `Aluno "${alunoAlvo['Nome no Bolsa Familia']}" vinculado à turma ${cand.turma} e memorizado por NIS.`
       );
       setCandidatosRevisao([]);
       setBuscaRevRealizada(false);
       invalidarCacheBootstrapLocal();
-      await Promise.all([recarregarDadosCiclo(), carregarVinculos()]);
       if (origemAtiva) {
         setAlunoRevinculacaoOrigem(null);
         setAlunoRevisaoSel(null);
@@ -1256,6 +1312,9 @@ export default function App() {
       } else {
         setAlunoRevisaoSel(null);
       }
+      // Sincroniza o ciclo completo e vínculos em segundo plano sem travar o próximo aluno
+      void recarregarDadosCiclo(abaCicloSelecionada, false, true);
+      void carregarVinculos();
     } catch (err: any) {
       setErrorMessage(err?.message || 'Erro ao confirmar revisão.');
     } finally {
@@ -1294,7 +1353,7 @@ export default function App() {
       setEditandoLinhaKey('');
       setSuccessBanner(`Frequência atualizada para ${row['Nome no Bolsa Familia']}.`);
       invalidarCacheBootstrapLocal();
-      await recarregarDadosCiclo();
+      void recarregarDadosCiclo(abaCicloSelecionada, false, true);
     } catch (err: any) {
       setErrorMessage(err?.message || 'Erro ao salvar ajuste de frequência.');
     } finally {
@@ -1350,15 +1409,15 @@ export default function App() {
         observacao: limparTagsMovimentacaoObservacao(formMov.observacao),
         memorizarVinculoNis: formMov.memorizarVinculoNis
       });
+      const alunoAlvo = modalMovAluno;
       setModalMovAluno(null);
+      if (estavaNaFilaPendencias) {
+        removerPendenciaLocalOtimista(alunoAlvo);
+      }
       setSuccessBanner(
-        `Exceção "${res?.rotuloMovimentacao || formMov.tipoMovimentacao}" salva para ${modalMovAluno['Nome no Bolsa Familia']}.`
+        `Exceção "${res?.rotuloMovimentacao || formMov.tipoMovimentacao}" salva para ${alunoAlvo['Nome no Bolsa Familia']}.`
       );
       invalidarCacheBootstrapLocal();
-      await recarregarDadosCiclo();
-      if (formMov.memorizarVinculoNis) {
-        await carregarVinculos();
-      }
       if (origemAtiva) {
         setAlunoRevinculacaoOrigem(null);
         setAlunoRevisaoSel(null);
@@ -1369,6 +1428,10 @@ export default function App() {
         } else {
           setAlunoRevisaoSel(null);
         }
+      }
+      void recarregarDadosCiclo(abaCicloSelecionada, false, true);
+      if (formMov.memorizarVinculoNis) {
+        void carregarVinculos();
       }
     } catch (err: any) {
       setErrorMessage(err?.message || 'Erro ao registrar movimentação escolar.');

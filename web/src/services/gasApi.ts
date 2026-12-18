@@ -34,7 +34,8 @@ const NON_BLOCKING_ACTIONS = new Set<string>([
   'OBTER_QUADRO_ESCOLAR',
   'OBTER_PAINEL_OPERACIONAL',
   'GET_CONFIG_PUBLICA',
-  'OBTER_PROGRESSO'
+  'OBTER_PROGRESSO',
+  'ESCANEAR_LISTAS_PILOTO'
 ]);
 
 const ACTION_LABELS: Record<string, string> = {
@@ -93,10 +94,17 @@ export function subscribeGasActivity(listener: GasActivityListener): () => void 
   };
 }
 
-export async function callGasApi<T = any>(action: string, payload: Record<string, any> = {}): Promise<T> {
+export async function callGasApi<T = any>(
+  action: string,
+  payload: Record<string, any> = {},
+  options?: { blocking?: boolean }
+): Promise<T> {
   const apiKey = localStorage.getItem('SBF_GAS_API_SECRET') || '';
   const reqId = nextGasReqId++;
-  const blocking = !NON_BLOCKING_ACTIONS.has(action);
+  const blocking =
+    typeof options?.blocking === 'boolean'
+      ? options.blocking
+      : !NON_BLOCKING_ACTIONS.has(action);
   const label = ACTION_LABELS[action] || 'Processando solicitação no servidor...';
 
   activeGasRequests.push({ id: reqId, blocking, label });
@@ -259,10 +267,17 @@ export const gasApi = {
     callGasApi('SALVAR_VINCULO_ALUNO', dados),
   removerVinculoAluno: (dados: { nis?: string; nomeBolsa?: string }) =>
     callGasApi('REMOVER_VINCULO_ALUNO', dados),
-  escanearListasPiloto: (pastaListaPilotoId?: string) =>
-    callGasApi<ResultadoEscanearListasPiloto>('ESCANEAR_LISTAS_PILOTO', {
-      pastaListaPilotoId: pastaListaPilotoId || ''
-    }),
+  escanearListasPiloto: (
+    pastaListaPilotoId?: string,
+    opcoes?: { blocking?: boolean }
+  ) =>
+    callGasApi<ResultadoEscanearListasPiloto>(
+      'ESCANEAR_LISTAS_PILOTO',
+      {
+        pastaListaPilotoId: pastaListaPilotoId || ''
+      },
+      opcoes
+    ),
   aplicarAtualizacoesListaPiloto: (dados: {
     atualizacoesPorTurma: Array<{
       planilhaId: string;
