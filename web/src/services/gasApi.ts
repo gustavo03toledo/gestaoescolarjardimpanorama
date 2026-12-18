@@ -283,6 +283,10 @@ export const gasApi = {
       planilhaId: string;
       nomeAba?: string;
       turmaExibicao?: string;
+      reorganizarPorNr?: boolean;
+      linhasRemover?: number[];
+      mapaNrSedPorRa?: Record<string, number>;
+      mapaNrSedPorNome?: Record<string, number>;
       mudancas: Array<{
         tipo?: string;
         modoEdicaoManual?: boolean;

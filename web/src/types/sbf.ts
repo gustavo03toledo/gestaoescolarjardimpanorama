@@ -231,6 +231,25 @@ export interface MudancaDetectadaPiloto {
   descricaoMudanca: string;
 }
 
+export type TipoExtraPiloto = 'DUPLICADO_NA_PILOTO' | 'NAO_CONSTA_NO_SED';
+
+export interface RegistroExtraPiloto {
+  id: string;
+  tipo: TipoExtraPiloto;
+  selecionadaParaRemover: boolean;
+  linhaPlanilha: number;
+  nr: number;
+  nome: string;
+  rm: string;
+  ra: string;
+  dataNascimento: string;
+  situacao: string;
+  observacoes: string;
+  linhaPrincipalRelacionada?: number;
+  nrPrincipalRelacionado?: number;
+  motivo: string;
+}
+
 export interface ComparacaoTurmaPiloto {
   idComparacao: string;
   turmaCodigo: string;
@@ -241,6 +260,11 @@ export interface ComparacaoTurmaPiloto {
   novosAlunosCount: number;
   novasMovimentacoesCount: number;
   divergenciasDadosCount: number;
+  duplicadosNaPilotoCount: number;
+  naoConstamNoSedCount: number;
+  foraDeOrdemOuComEspacos: boolean;
+  motivoOrganizacao?: string;
+  extrasNaPiloto: RegistroExtraPiloto[];
   mudancas: MudancaDetectadaPiloto[];
 }
 
