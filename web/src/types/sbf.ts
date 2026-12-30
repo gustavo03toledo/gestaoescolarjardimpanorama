@@ -193,10 +193,21 @@ export interface ResultadoEscanearListasPiloto {
   atualizadoEm?: string;
 }
 
+export interface RegistroRmAnoAnterior {
+  rm: string;
+  raLimpo: string;
+  raOriginal: string;
+  nome: string;
+  nomeNormalizado: string;
+  dataNascimento: string;
+  turmaAnterior: string;
+}
+
 export type TipoMudancaPiloto =
   | 'NOVO_ALUNO'
   | 'NOVA_MOVIMENTACAO'
   | 'ALTERACAO_SITUACAO'
+  | 'COMPLEMENTO_RM'
   | 'DIVERGENCIA_DADOS';
 
 export interface MudancaDetectadaPiloto {
@@ -207,6 +218,8 @@ export interface MudancaDetectadaPiloto {
   nr: number;
   nome: string;
   // Valores atuais na Lista Piloto (se já existia)
+  nrAtual?: number;
+  nomeAtual?: string;
   rmAtual: string;
   situacaoAtual: string;
   dataMovAtual: string;
@@ -229,6 +242,7 @@ export interface MudancaDetectadaPiloto {
   direitoImagemGravar: string;
   observacoesGravar: string;
   descricaoMudanca: string;
+  rmOrigemAnoAnterior?: string;
 }
 
 export type TipoExtraPiloto = 'DUPLICADO_NA_PILOTO' | 'NAO_CONSTA_NO_SED';
@@ -259,6 +273,7 @@ export interface ComparacaoTurmaPiloto {
   statusSala: 'OK_SEM_ALTERACAO' | 'COM_ALTERACOES' | 'SEM_PLANILHA_DRIVE' | 'SEM_TURMA_SED';
   novosAlunosCount: number;
   novasMovimentacoesCount: number;
+  complementoRmCount: number;
   divergenciasDadosCount: number;
   duplicadosNaPilotoCount: number;
   naoConstamNoSedCount: number;

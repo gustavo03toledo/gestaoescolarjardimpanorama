@@ -1909,7 +1909,16 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                                       </td>
 
                                       <td className="py-3 px-2 text-center font-extrabold text-sm text-slate-900">
-                                        {m.nr}
+                                        {m.nrAtual && m.nrAtual !== m.nr ? (
+                                          <div className="flex flex-col items-center leading-tight">
+                                            <span className="text-[10px] line-through text-slate-400 font-semibold">
+                                              {m.nrAtual}
+                                            </span>
+                                            <span className="text-indigo-700">{m.nr}</span>
+                                          </div>
+                                        ) : (
+                                          m.nr
+                                        )}
                                       </td>
 
                                       <td className="py-3 px-3">
@@ -1928,6 +1937,15 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                                             </span>
                                           )}
                                         </div>
+                                        {m.nomeAtual &&
+                                          normalizarNomeAluno(m.nomeAtual) !==
+                                            normalizarNomeAluno(m.nome) && (
+                                            <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-0.5 mt-1 inline-block">
+                                              Planilha:{' '}
+                                              <span className="line-through">{m.nomeAtual}</span> →
+                                              SED: <strong>{m.nome}</strong>
+                                            </div>
+                                          )}
                                         <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 mt-0.5">
                                           <span>
                                             Nasc: <strong>{m.dataNascimentoSed}</strong>
