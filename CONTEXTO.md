@@ -2,30 +2,34 @@
 
 ## Estado atual (2026-12-30)
 - **Branch**: `main` (sincronizada com `origin/main`).
-- **Extrator PDF SED (`web/src/services/sedExtractor.ts`)**: unificado byte-a-byte com o projeto geral `SistemaBolsaFamilia-Cotia`, eliminando a perda de primeiro nome causada por `xNrEnd = hNr.x + 18` + classificação apenas pelo `x` inicial.
-- **Testes unitários (`web/src/services/sedExtractor.test.ts`)**: 8/8 passando, `tsc --noEmit` limpo e `vite build` verde.
-- **Validação com PDF oficial SED (16 turmas / 402 alunos, somente local)**: 402/402 alunos extraídos, 1.659/1.659 palavras conferidas contra oráculo independente (0 divergências, 0 nomes incompletos, 0 alunos sem RA, 0 logs de descarte), simulação de reimportação limpa 16/16 salas `OK_SEM_ALTERACAO` e simulação de 20 nomes sem primeiro nome 20/20 detectados como `DIVERGENCIA_DADOS` preservando RM/IM/Observações.
+- **Extrator PDF SED (`web/src/services/sedExtractor.ts`) e testes (`web/src/services/sedExtractor.test.ts`)**: unificados byte-a-byte com o projeto geral `SistemaBolsaFamilia-Cotia` (SHA-256 idênticos).
+- **Backend GAS (`apps-script/BACK_ListaPiloto.js`, local fora do Git via `.git/info/exclude`)**: igualado byte-a-byte com `backend-clasp/BACK_ListaPiloto.js` do projeto geral `SistemaBolsaFamilia-Cotia`.
+- **Testes unitários (`web/src/services/sedExtractor.test.ts`)**: 16/16 passando (incluindo MS opcional em lote/individual, datas divergentes, siglas canônicas, AEE, cruzamento por identidade e paridade do `apps-script/BACK_ListaPiloto.js`), `tsc --noEmit` limpo e `vite build` verde.
+- **Validação com PDF oficial SED (16 turmas / 402 alunos, somente local)**: 402/402 alunos extraídos sem nomes incompletos ou sem RA (0 logs de descarte), reimportação limpa 16/16 salas `OK_SEM_ALTERACAO`, simulação de 20 nomes sem primeiro nome 20/20 detectados como `DIVERGENCIA_DADOS` sem duplicar, e MS opcional validada (0 `MS:` automáticos; 0 `MS:` sem suplementar; 402/402 com `MS:` quando escolhida).
 
 ## Histórico de entregas
 
-### 2026-12-30 — Correção da perda de primeiro nome e unificação do extrator SED
+### 2026-12-30 (Rodada 2) — Matrícula Suplementar opcional e resolução das pendências da auditoria
 - **O que foi feito**:
-  - Auditoria do extrator antigo (`sedExtractor.ts`): identificada a causa raiz no PDF real — `xNrEnd = Math.min(62, hNr.x + 18) = 60.2` combinado com o descarte `if (i.x < xNrEnd)` (ignorando `width`/`right`) cortava silenciosamente o primeiro nome de 7 alunos cujo primeiro nome centralizado começava em `x = 59.9..60.1`; na reimportação, `nomesCompativeisVariacaoLeve` rejeitava nomes sem primeiro nome (`simPrimeiro < 0.8`) e `analisarDiferencasTurmaPiloto` não detectava nome incompleto mesmo quando o RA batia.
-  - Substituído `web/src/services/sedExtractor.ts` pela versão unificada (idêntica ao projeto `SistemaBolsaFamilia-Cotia`), com calibração pelos dados reais + cabeçalho multi-linha, detecção de datas fragmentadas (`pdf.js`), expansão de itens fundidos (`Nº+Nome` e `Série+Nº+Nome`), classificação por intervalo `[x, right]`, continuações seguras em 2ª passagem e log de depuração sob `DEBUG_SED_EXTRACTION`.
-  - Alinhado `web/src/types/sbf.ts` (adicionados `nomeAtual`, `nrAtual` e compatibilidade de tipos opcionais de RM do ano anterior para igualdade total do extrator) e atualizada a revisão em `web/src/components/ListaPilotoSedView.tsx` para destacar `Planilha → SED` em divergências de nome e Nº.
-  - Adicionada suíte de 8 testes unitários sintéticos (`web/src/services/sedExtractor.test.ts`), idêntica nos dois repositórios, e scripts `test` e `lint` em `package.json` e `web/package.json`.
-  - Criados `AGENTS.md` e `CONTEXTO.md`.
+  - **Matrícula Suplementar (MS) opcional**: removida a inserção automática de `MS: DD/MM` e data de chegada em alunos novos. Adicionado modal único de confirmação ao aplicar **todos de uma sala**, **todas as salas pendentes** ou **um aluno específico** (nova coluna `"Ação"` com botão `"Aplicar"` por aluno), oferecendo `"Aplicar somente as correções"` ou `"Aplicar com matrícula suplementar"` (com data pré-preenchida com hoje e editável). No lote `"aplicar todos"`, a escolha vale para o lote inteiro sem perguntar aluno por aluno e aplica MS somente aos novos alunos ativos, preservando sempre `RM`, `IM` e `Observações`.
+  - **Data de movimentação divergente**: para alunos movimentados, se a planilha já tiver data e o SED trouxer outra, gera `DIVERGENCIA_DADOS` visível e selecionada propondo a do SED (sem afetar data de MS de aluno ativo).
+  - **Data de nascimento divergente**: quando o RA coincide mas a data de nascimento difere do SED, mantém o pareamento sem duplicar e gera `DIVERGENCIA_DADOS` visível e selecionada exibindo `Planilha → SED` na revisão.
+  - **Mapeamento canônico único de siglas de situação**: consolidado `MAPA_SITUACOES_CANONICAS` cobrindo `NC`/`NCOM`/`NCON`, `DESI`/`CEDE`, `OBITO`/`OBIT`, `TR`/`TRAN`, `BXTR`, `REMA`, `ABAN`, `CONC`, `PROM`, `RETI` e `RECL`, idêntico nos dois projetos e no Apps Script.
+  - **Códigos canônicos estáveis para `AEE MANHA` / `AEE TARDE`**: `extrairCodigoCanonicoTurma` e `extrairCodigoCanonicoTurmaPiloto_` geram `AEE_MANHA`, `AEE_TARDE`, `AEE_INTEGRAL`, `AEE_NOITE` e `AEE_<letra>` mesmo sem letra única e com `"ANUAL"` ou `"À TARDE"`, sem depender do fallback por sobreposição.
+  - **Tabela `"Ver Alunos"` por identidade**: usa `mapearPareamentoTurmaPiloto` para cruzar por RA/pareamento em vez de `p.nr === alSed.nr`, exibindo `(Pil. X)` quando o aluno apenas trocou de número de chamada.
+  - **Paridade completa de `apps-script/BACK_ListaPiloto.js`**: igualado byte-a-byte com o projeto geral — sanitização de `\r\n\t` no nome em leitura/escrita/reorganização, variações do título da coluna RA, strip defensivo de RA embutido na escrita, `extrairRaBaseLimpoPiloto_` com `-`/`–`/`/`/espaço e qualquer UF, siglas canônicas, AEE estável e `mesclarRegistrosDuplicadosPiloto_` priorizando o nome mais completo quando uma duplicata estiver cortada.
+  - **Testes unitários**: ampliada `web/src/services/sedExtractor.test.ts` de 8 para 16 testes (idênticos nos dois repositórios, incluindo validação direta do `apps-script/BACK_ListaPiloto.js` via `node:vm`).
 - **Decisões**:
-  - Manter `web/src/services/sedExtractor.ts` e `web/src/services/sedExtractor.test.ts` 100% idênticos entre `gestaoescolarjardimpanorama` e `SistemaBolsaFamilia-Cotia`.
-  - Usar `node:test` nativo do Node 24+ (zero dependências extras) e `tsc --noEmit` como `lint`.
-  - Preservar `apps-script/BACK_ListaPiloto.js` sem mudanças fora do escopo do sintoma; pontos extras da auditoria estão registrados abaixo para decisão.
+  - Em lotes `"aplicar todos"` com matrícula suplementar selecionada, `prepararMudancasParaGravacaoPiloto` grava `MS: DD/MM` apenas nos `NOVO_ALUNO` ativos (`aplicarEmExistentesAtivos: false`), preservando intactas as datas/observações de alunos já existentes; na aplicação de um aluno específico (`aplicarEmExistentesAtivos: true`), aplica também ao aluno ativo selecionado quando o operador escolher MS.
 
-## Pendências / Pontos de auditoria para decisão
-1. **Sincronização de `apps-script/BACK_ListaPiloto.js` com melhorias do projeto geral** (Média): o backend do Panorama ainda não limpa `\r\n\t` dentro de células de nome na leitura, aceita menos variações do título da coluna RA, não faz strip defensivo de RA embutido na escrita e usa `split('-')` em `extrairRaBaseLimpoPiloto_`; em `mesclarRegistrosDuplicadosPiloto_`, pode passar a preferir o nome mais completo.
-2. **Divergência de data de movimentação ou nascimento já preenchida** (Média): hoje só sugere atualização quando ausente na planilha.
-3. **Normalização de siglas secundárias da SED** (Média): `NC`/`NCOM`, `DESI`/`CEDE`, `OBITO`/`OBIT` ainda sem equivalência canônica.
-4. **Código canônico de turmas `AEE MANHA` / `AEE TARDE`** (Baixa): depende do fallback por sobreposição de alunos (>35%) se o PDF trouxer `"ANUAL"`.
-5. **Visualização "Ver Alunos" (`turmaExpandidaCompleta`)** (Baixa): busca por `p.nr === alSed.nr`, podendo exibir `"NÃO CONSTAVA"` quando o Nº mudou (sem afetar a comparação principal).
+### 2026-12-30 (Rodada 1) — Correção da perda de primeiro nome e unificação do extrator SED
+- **O que foi feito**:
+  - Unificado `web/src/services/sedExtractor.ts` com o projeto geral `SistemaBolsaFamilia-Cotia`, eliminando a perda de primeiro nome por corte em `xNrEnd = 60.2`, absorvendo cabeçalhos de 2 linhas, datas fragmentadas, itens fundidos e continuações seguras.
+  - Atualizados `web/src/types/sbf.ts`, `web/src/components/ListaPilotoSedView.tsx`, suíte inicial de 8 testes, `AGENTS.md` e `CONTEXTO.md`.
+
+## Pendências
+1. **Publicar o backend Apps Script via `clasp`**: publicar `apps-script/BACK_ListaPiloto.js` no Google Apps Script (`clasp push` / `clasp deploy` em `apps-script/`) para ativar em produção a sanitização de quebras de linha, novos títulos de RA, strip defensivo e mesclagem priorizando nome completo.
+2. **Validação humana em produção (Listas Piloto 2027 — EM Jardim Panorama)**: testar a importação com o modal de Matrícula Suplementar opcional tanto no lote da sala quanto no botão `"Aplicar"` por aluno.
 
 ## Próximo passo
-- Reimportar o PDF oficial da SED nas Listas Piloto 2027 da EM Jardim Panorama, validar visualmente as divergências de nomes incompletos propostas pelo sistema e confirmar a gravação preservando RM, IM e Observações.
+- Executar `clasp push` / `clasp deploy` em `apps-script/` para publicar o `BACK_ListaPiloto.js` atualizado e realizar a conferência das Listas Piloto 2027 na interface.

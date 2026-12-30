@@ -18,7 +18,7 @@ export function removerAcentos(texto: string): string {
 export function removerRaEmbutidoDoNome(nome: string): string {
   return String(nome || '')
     .replace(
-      /\s+(?:R\.?A\.?\s*:?\s*)?0*\d[\d.]{4,14}\d(?:\s*[-–/]\s*[0-9X]|\s+[0-9X](?=\s+[A-Z]{2}\b|\s*$))?(?:\s+[A-Z]{2})?(?:\s+\d{2}\/\d{2}\/\d{4})?(?:\s+(?:ATIVO|BXTR|TRAN|TRANSF|NCOM|REMA|CEDE|ABAN))?\s*$/i,
+      /\s+(?:R\.?A\.?\s*:?\s*)?0*\d[\d.]{4,14}\d(?:\s*[-–/]\s*[0-9X]|\s+[0-9X](?=\s+[A-Z]{2}\b|\s*$))?(?:\s+[A-Z]{2})?(?:\s+\d{2}\/\d{2}\/\d{4})?(?:\s+(?:ATIVO|BXTR|TRAN|TRANSF|NCOM|NC|REMA|CEDE|DESI|ABAN|OBIT|OBITO|CONC|PROM|RETI|RECL))?\s*$/i,
       ''
     )
     .replace(/\s+/g, ' ')
@@ -33,30 +33,74 @@ export function normalizarNomeAluno(nome: string): string {
     .trim();
 }
 
+const MAPA_SITUACOES_CANONICAS: Record<string, string> = {
+  ATIVO: 'ATIVO',
+  ATIV: 'ATIVO',
+  MATRICULADO: 'ATIVO',
+  MATR: 'ATIVO',
+  FREQUENTE: 'ATIVO',
+  FREQ: 'ATIVO',
+  CURSANDO: 'ATIVO',
+  TR: 'TRAN',
+  TRAN: 'TRAN',
+  TRANS: 'TRAN',
+  TRANSF: 'TRAN',
+  TRANSFERIDO: 'TRAN',
+  TRANSFERENCIA: 'TRAN',
+  BXTR: 'BXTR',
+  BX: 'BXTR',
+  BAIXATRANSF: 'BXTR',
+  BAIXATRANSFERENCIA: 'BXTR',
+  BAIXAPORTRANSFERENCIA: 'BXTR',
+  NCOM: 'NCOM',
+  NCON: 'NCOM',
+  NC: 'NCOM',
+  NAOCOMP: 'NCOM',
+  NAOCOMPARECIMENTO: 'NCOM',
+  NAOCOMPARECEU: 'NCOM',
+  REMA: 'REMA',
+  REM: 'REMA',
+  REMANEJADO: 'REMA',
+  REMANEJAMENTO: 'REMA',
+  CEDE: 'CEDE',
+  DESI: 'CEDE',
+  DESIST: 'CEDE',
+  DESISTENTE: 'CEDE',
+  DESISTENCIA: 'CEDE',
+  CESSAO: 'CEDE',
+  CESSAOPORDESISTENCIA: 'CEDE',
+  ABAN: 'ABAN',
+  ABAND: 'ABAN',
+  ABANDONO: 'ABAN',
+  EVAD: 'ABAN',
+  EVADIDO: 'ABAN',
+  EVASAO: 'ABAN',
+  OBIT: 'OBIT',
+  OBITO: 'OBIT',
+  FALECIDO: 'OBIT',
+  FALECIMENTO: 'OBIT',
+  CONC: 'CONC',
+  CONCL: 'CONC',
+  CONCLUIDO: 'CONC',
+  CONCLUINTE: 'CONC',
+  CONCLUIU: 'CONC',
+  PROM: 'PROM',
+  PROMOVIDO: 'PROM',
+  APROV: 'PROM',
+  APROVADO: 'PROM',
+  RETI: 'RETI',
+  RETIDO: 'RETI',
+  REPR: 'RETI',
+  REPROVADO: 'RETI',
+  RECL: 'RECL',
+  RECLASSIFICADO: 'RECL',
+  RECLASSIFICACAO: 'RECL'
+};
+
 export function normalizarSituacaoEscolar(sit: string): string {
   const limpo = removerAcentos(sit).toUpperCase().replace(/[^A-Z]/g, '');
-  if (!limpo || limpo === 'ATIVO' || limpo === 'MATRICULADO' || limpo === 'FREQUENTE') {
-    return 'ATIVO';
-  }
-  if (limpo === 'TR' || limpo === 'TRAN' || limpo === 'TRANSF' || limpo === 'TRANSFERIDO') {
-    return 'TRAN';
-  }
-  if (limpo === 'BXTR' || limpo === 'BAIXATRANSF' || limpo === 'BAIXATRANSFERENCIA') {
-    return 'BXTR';
-  }
-  if (limpo === 'NCOM' || limpo === 'NCON' || limpo === 'NAOCOMPARECIMENTO') {
-    return 'NCOM';
-  }
-  if (limpo === 'REMA' || limpo === 'REM' || limpo === 'REMANEJADO' || limpo === 'REMANEJAMENTO') {
-    return 'REMA';
-  }
-  if (limpo === 'CEDE' || limpo === 'CESSAO' || limpo === 'DESISTENCIA') {
-    return 'CEDE';
-  }
-  if (limpo === 'ABAN' || limpo === 'ABANDONO') {
-    return 'ABAN';
-  }
-  return limpo;
+  if (!limpo) return 'ATIVO';
+  return MAPA_SITUACOES_CANONICAS[limpo] || limpo;
 }
 
 export function obterRotuloSituacao(sigla: string): string {
@@ -76,6 +120,16 @@ export function obterRotuloSituacao(sigla: string): string {
       return 'CEDE (Cessão por Desistência)';
     case 'ABAN':
       return 'ABAN (Abandono)';
+    case 'OBIT':
+      return 'OBIT (Óbito)';
+    case 'CONC':
+      return 'CONC (Concluído)';
+    case 'PROM':
+      return 'PROM (Promovido)';
+    case 'RETI':
+      return 'RETI (Retido)';
+    case 'RECL':
+      return 'RECL (Reclassificado)';
     default:
       return s;
   }
@@ -112,14 +166,35 @@ export function obterNomeTurmaDaPlanilha(nomeArquivoOuPlanilha: string): string 
 }
 
 export function extrairCodigoCanonicoTurma(texto: string): string {
-  const t = removerAcentos(texto)
+  const preNorm = String(texto || '').replace(/(?:^|\s)[Àà]\s+(TARDE|NOITE)\b/gi, ' $1');
+  const t = removerAcentos(preNorm)
     .toUpperCase()
     .replace(/[º°ª]/g, ' ');
 
-  // 1. AEE (Atendimento Educacional Especializado)
-  const mAee = t.match(/\bAEE\s*[-–]?\s*([A-Z])\b/);
-  if (mAee) {
-    return `AEE_${mAee[1]}`;
+  // 1. AEE (Atendimento Educacional Especializado) — estável com letra única ou turno (MANHA/TARDE/INTEGRAL/NOITE)
+  if (/\bAEE\b/.test(t) || /\bATENDIMENTO\s+EDUCACIONAL\s+ESPECIALIZADO\b/.test(t)) {
+    const turno = /\b(MANHA|MATUTINO)\b/.test(t)
+      ? 'MANHA'
+      : /\b(TARDE|VESPERTINO)\b/.test(t)
+      ? 'TARDE'
+      : /\bINTEGRAL\b/.test(t)
+      ? 'INTEGRAL'
+      : /\b(NOITE|NOTURNO)\b/.test(t)
+      ? 'NOITE'
+      : '';
+
+    const tSemTermosAee = t.replace(
+      /\b(AEE|ATENDIMENTO|EDUCACIONAL|ESPECIALIZADO|MANHA|MATUTINO|TARDE|VESPERTINO|INTEGRAL|NOITE|NOTURNO|ANUAL|SEMESTRAL|LISTA|PILOTO|ESCOLA|SALA|CLASSE|TURMA|RECURSOS|MULTIFUNCIONAIS|DE|DA|DO)\b/g,
+      ' '
+    );
+    const mLetraAee = tSemTermosAee.match(/\b([A-H])\b/);
+    if (mLetraAee) {
+      return `AEE_${mLetraAee[1]}`;
+    }
+    if (turno) {
+      return `AEE_${turno}`;
+    }
+    return 'AEE';
   }
 
   // 2. Educação Infantil / Pré-Escola / Etapa / Maternal / Berçário
@@ -152,8 +227,12 @@ export function formatarNomeCurtoTurma(turmaSed: string, turmaCodigo: string): s
     const rest = turmaCodigo.replace('FUND_', '');
     return `${rest[0]}° ANO ${rest.slice(1)}`;
   }
+  if (turmaCodigo === 'AEE') {
+    return 'AEE';
+  }
   if (turmaCodigo.startsWith('AEE_')) {
     const rest = turmaCodigo.replace('AEE_', '');
+    if (rest === 'MANHA') return 'AEE MANHÃ';
     return `AEE ${rest}`;
   }
   if (turmaCodigo.startsWith('PRE_')) {
@@ -181,15 +260,7 @@ const UFS_BR = new Set([
   'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'
 ]);
 
-const SITUACOES_SED_CONHECIDAS = new Set([
-  'ATIVO', 'MATRICULADO', 'FREQUENTE',
-  'TRAN', 'TR', 'TRANSF', 'TRANSFERIDO',
-  'BXTR', 'BAIXATRANSF', 'BAIXATRANSFERENCIA',
-  'NCOM', 'NCON', 'NAOCOMPARECIMENTO',
-  'REMA', 'REM', 'REMANEJADO', 'REMANEJAMENTO',
-  'CEDE', 'CESSAO', 'DESISTENCIA',
-  'ABAN', 'ABANDONO', 'NC', 'DESI', 'OBIT', 'OBITO', 'CONC', 'PROM', 'RETI'
-]);
+const SITUACOES_SED_CONHECIDAS = new Set(Object.keys(MAPA_SITUACOES_CANONICAS));
 
 const TOKENS_CABECALHO_CONTINUACAO_SED = new Set([
   'RA', 'DIG', 'DIGITO', 'UF', 'NASCIMENTO', 'NASC', 'MOVIMENTACAO', 'MOV',
@@ -945,7 +1016,7 @@ export function separarNomeERaEmbutido(params: {
     }
   }
 
-  // 2. Se raRaw contiver dígito ou UF colados (ex: "000124986400-8 SP" ou "000124986400 8")
+  // 2. Se raRaw contiver dígito ou UF colados (ex: "000100000001-8 SP" ou "000100000001 8")
   if (raRaw) {
     const mRaFull = raRaw.match(
       /(?:R\.?A\.?\s*:?\s*)?(0*[\d.]{7,18})(?:\s*[-–/]\s*([0-9X])|\s+([0-9X]))?(?:\s+([A-Z]{2}))?/i
@@ -961,7 +1032,7 @@ export function separarNomeERaEmbutido(params: {
     }
   }
 
-  // 3. Procurar RA dentro do texto do nome (ex: "JOAO DA SILVA 000124986400 8 SP" ou "JOAO 124986400-8")
+  // 3. Procurar RA dentro do texto do nome (ex: "JOAO DA SILVA 000100000001 8 SP" ou "JOAO 100000001-8")
   const regexRaNoNome =
     /(?:^|\s)(?:R\.?A\.?\s*:?\s*)?(0*\d{3}\.?\d{3}\.?\d{1,6}|0*\d{7,14})(?:\s*[-–/]\s*([0-9X])|\s+([0-9X])(?=\s|$))?(?:\s+([A-Z]{2})(?=\s|$))?/i;
   const matchNomeRa = nome.match(regexRaNoNome);
@@ -983,7 +1054,9 @@ export function separarNomeERaEmbutido(params: {
         if (!dataNascimento) dataNascimento = mNasc[1];
         depois = depois.slice(mNasc[0].length).trim();
       }
-      const mSit = depois.match(/^(ATIVO|BXTR|TRAN|TRANSF|NCOM|REMA|CEDE|ABAN)\b/i);
+      const mSit = depois.match(
+        /^(ATIVO|BXTR|TRAN|TRANSF|NCOM|NC|REMA|CEDE|DESI|ABAN|OBIT|OBITO|CONC|PROM|RETI|RECL)\b/i
+      );
       if (mSit) {
         if (!situacao) situacao = mSit[1].toUpperCase();
         depois = depois.slice(mSit[0].length).trim();
@@ -1145,7 +1218,12 @@ export function extrairAlunosDeLinhasPaginaSed(
       for (const di of d.items) itensDeData.add(di);
     }
     const sitItem = items.find(
-      (i) => !itensDeData.has(i) && i.right > col.xNascMin && i.x >= col.xNascMin - 6 && ehTokenSituacaoPdf(i.str)
+      (i) =>
+        !itensDeData.has(i) &&
+        i.right > col.xNascMin &&
+        i.x >= col.xNascMin - 6 &&
+        i.x < col.xDefMin - 10 &&
+        ehTokenSituacaoPdf(i.str)
     );
 
     // 2) Identificar Série e Nº no lado esquerdo pelo intervalo [x, right]
@@ -2291,7 +2369,7 @@ export function gerarComparacaoApenasRmAnoAnterior(
       ...p,
       turmaExibicao: nomePelaPlanilha || p.planilhaNome || p.turmaExibicao,
       turmaCodigo:
-        codigoPelaPlanilha && /^(FUND_|PRE_|AEE_)/.test(codigoPelaPlanilha)
+        codigoPelaPlanilha && /^(FUND_|PRE_|AEE(?:_|$))/.test(codigoPelaPlanilha)
           ? codigoPelaPlanilha
           : p.turmaCodigo
     };
@@ -2383,7 +2461,7 @@ export function compararRelatorioSedComListasPiloto(
       ...p,
       turmaExibicao: nomePelaPlanilha || p.planilhaNome || p.turmaExibicao,
       turmaCodigo:
-        codigoPelaPlanilha && /^(FUND_|PRE_|AEE_)/.test(codigoPelaPlanilha)
+        codigoPelaPlanilha && /^(FUND_|PRE_|AEE(?:_|$))/.test(codigoPelaPlanilha)
           ? codigoPelaPlanilha
           : p.turmaCodigo
     };
@@ -2730,6 +2808,108 @@ function unirObservacoesSemDuplicar(obsPrincipal: string, obsExtra: string): str
   return partes.join(' | ');
 }
 
+export interface OpcoesAplicacaoPiloto {
+  incluirMatriculaSuplementar: boolean;
+  dataMatriculaSuplementar?: string;
+  /**
+   * Quando false (padrão em lotes "aplicar todos"), a matrícula suplementar (MS + data)
+   * é gravada apenas para alunos NOVO_ALUNO ativos, sem sobrescrever Data Mov. / MS
+   * de alunos que já existiam na planilha. Quando true (ex.: aplicação individual de
+   * um aluno específico escolhido pelo operador), aplica também ao aluno ativo selecionado.
+   */
+  aplicarEmExistentesAtivos?: boolean;
+}
+
+export interface MudancaParaGravacaoPiloto {
+  tipo: MudancaDetectadaPiloto['tipo'];
+  linhaPlanilha?: number;
+  nr: number;
+  nome: string;
+  rm: string;
+  situacao: string;
+  dataMovimentacao: string;
+  dataNascimento: string;
+  ra: string;
+  direitoImagem: string;
+  observacoes: string;
+}
+
+export function obterDataHojeCurta(refDate: Date = new Date()): string {
+  const dia = ('0' + refDate.getDate()).slice(-2);
+  const mes = ('0' + (refDate.getMonth() + 1)).slice(-2);
+  return `${dia}/${mes}`;
+}
+
+export function removerTagMatriculaSuplementarDeObservacao(obs: string): string {
+  return String(obs || '')
+    .split('|')
+    .map((s) => s.trim())
+    .filter((s) => s && !/^MS\s*:\s*.*$/i.test(s))
+    .join(' | ');
+}
+
+export function aplicarTagMatriculaSuplementarEmObservacao(obs: string, dataMs: string): string {
+  const dataCurta = extrairDiaMesCurto(dataMs);
+  const semMs = removerTagMatriculaSuplementarDeObservacao(obs);
+  if (!dataCurta) return semMs;
+  const tagMs = `MS: ${dataCurta}`;
+  return semMs ? `${tagMs} | ${semMs}` : tagMs;
+}
+
+/**
+ * Prepara um lote de mudanças (todas da sala ou um aluno específico) para gravação no Sheets,
+ * aplicando a escolha do operador sobre Matrícula Suplementar (MS) e preservando sempre
+ * RM, Direito de Imagem (IM) e Observações.
+ */
+export function prepararMudancasParaGravacaoPiloto(
+  mudancas: MudancaDetectadaPiloto[],
+  opcoes: OpcoesAplicacaoPiloto
+): MudancaParaGravacaoPiloto[] {
+  const incluirMs = Boolean(opcoes?.incluirMatriculaSuplementar);
+  const aplicarEmExistentesAtivos = Boolean(opcoes?.aplicarEmExistentesAtivos);
+  const dataMs = incluirMs
+    ? extrairDiaMesCurto(opcoes?.dataMatriculaSuplementar || obterDataHojeCurta())
+    : '';
+
+  return (mudancas || []).map((m) => {
+    const limpo = separarNomeERaEmbutido({
+      nomeBruto: m.nome,
+      raBruto: m.raGravar
+    });
+    const sitNorm = normalizarSituacaoEscolar(m.situacaoGravar || '');
+    const ehAtivoGravar = !m.situacaoGravar || sitNorm === 'ATIVO';
+    const elegivelMs =
+      ehAtivoGravar && (m.tipo === 'NOVO_ALUNO' || aplicarEmExistentesAtivos);
+
+    let dataMovFinal = String(m.dataMovGravar || '').trim();
+    let obsFinal = String(m.observacoesGravar || '').trim();
+
+    if (incluirMs) {
+      if (elegivelMs && dataMs) {
+        dataMovFinal = dataMs;
+        obsFinal = aplicarTagMatriculaSuplementarEmObservacao(obsFinal, dataMs);
+      }
+    } else if (m.tipo === 'NOVO_ALUNO' && ehAtivoGravar) {
+      dataMovFinal = '';
+      obsFinal = removerTagMatriculaSuplementarDeObservacao(obsFinal);
+    }
+
+    return {
+      tipo: m.tipo,
+      linhaPlanilha: m.linhaPlanilha,
+      nr: m.nr,
+      nome: limpo.nome || m.nome,
+      rm: m.rmGravar,
+      situacao: m.situacaoGravar,
+      dataMovimentacao: dataMovFinal,
+      dataNascimento: m.dataNascimentoGravar || limpo.dataNascimento,
+      ra: m.raGravar || limpo.raFormatado,
+      direitoImagem: m.direitoImagemGravar,
+      observacoes: obsFinal
+    };
+  });
+}
+
 export interface AnaliseDiferencasTurmaPiloto {
   mudancas: MudancaDetectadaPiloto[];
   extrasNaPiloto: RegistroExtraPiloto[];
@@ -2737,16 +2917,25 @@ export interface AnaliseDiferencasTurmaPiloto {
   motivoOrganizacao: string;
 }
 
-export function analisarDiferencasTurmaPiloto(
-  turmaSed: TurmaRelatorioSed,
-  turmaPiloto: TurmaListaPilotoDrive,
-  diaMesChegadaPadrao: string,
-  indiceRmAnoAnterior?: IndiceRmAnoAnterior | null
-): AnaliseDiferencasTurmaPiloto {
-  const mudancas: MudancaDetectadaPiloto[] = [];
-  const extrasNaPiloto: RegistroExtraPiloto[] = [];
-  const linhasPilotoUsadas = new Set<number>();
+/**
+ * Pareia cada índice de aluno do relatório SED com o respectivo registro na Lista Piloto,
+ * seguindo rigorosamente a ordem:
+ * (1) RA equivalente;
+ * (2) Nº de chamada igual + sufixo do nome SED ou variação leve (sem conflito de RA/nascimento);
+ * (3) Nome completo exato (sem conflito de RA/nascimento);
+ * (4) Fallback seguro por variação leve com Nº divergente (bloqueando gêmeos/homônimos).
+ * Exportada para ser reutilizada na tabela "Ver Todos os Alunos".
+ */
+export function mapearPareamentoTurmaPiloto(
+  turmaSed: TurmaRelatorioSed | null | undefined,
+  turmaPiloto: TurmaListaPilotoDrive | null | undefined
+): Map<number, AlunoListaPilotoDrive> {
   const pareamento = new Map<number, AlunoListaPilotoDrive>();
+  if (!turmaSed?.alunos?.length || !turmaPiloto?.alunos?.length) {
+    return pareamento;
+  }
+
+  const linhasPilotoUsadas = new Set<number>();
 
   const escolherMelhorCandidato = (
     candidatos: AlunoListaPilotoDrive[],
@@ -2772,7 +2961,7 @@ export function analisarDiferencasTurmaPiloto(
       })[0];
   };
 
-  // PASSO 1: Pareamento prioritário por RA equivalente (mesmo se o Nº ou o nome divergem)
+  // PASSO 1: Pareamento prioritário por RA equivalente (mesmo se o Nº, nome ou nascimento divergem)
   turmaSed.alunos.forEach((alSed, idxSed) => {
     if (!alSed.raLimpo) return;
     const digSed = alSed.digRa || extrairDigitoRa(alSed.raFormatado);
@@ -2854,6 +3043,22 @@ export function analisarDiferencasTurmaPiloto(
       pareamento.set(idxSed, escolhido);
     }
   });
+
+  return pareamento;
+}
+
+export function analisarDiferencasTurmaPiloto(
+  turmaSed: TurmaRelatorioSed,
+  turmaPiloto: TurmaListaPilotoDrive,
+  _diaMesChegadaPadrao: string,
+  indiceRmAnoAnterior?: IndiceRmAnoAnterior | null
+): AnaliseDiferencasTurmaPiloto {
+  const mudancas: MudancaDetectadaPiloto[] = [];
+  const extrasNaPiloto: RegistroExtraPiloto[] = [];
+  const pareamento = mapearPareamentoTurmaPiloto(turmaSed, turmaPiloto);
+  const linhasPilotoUsadas = new Set<number>(
+    Array.from(pareamento.values()).map((al) => al.linhaPlanilha)
+  );
 
   // PASSO 5: Auditar linhas excedentes na Lista Piloto (duplicados reais + alunos não encontrados no SED)
   const dadosPreservadosPorLinhaPrincipal = new Map<
@@ -2972,8 +3177,12 @@ export function analisarDiferencasTurmaPiloto(
 
     // Caso 1: ALUNO NOVO (Não consta na Lista Piloto por RA, Nº+sufixo nem Nome)
     if (!alPiloto) {
-      const ehAtivoNoSed = alSed.situacaoNormalizada === 'ATIVO';
-      const dataMovSugerida = ehAtivoNoSed ? diaMesChegadaPadrao : alSed.dataMovimentacaoCurta;
+      const sitSedNormNovo = normalizarSituacaoEscolar(alSed.situacao || alSed.situacaoNormalizada);
+      const ehAtivoNoSed = sitSedNormNovo === 'ATIVO';
+      // Não insere matrícula suplementar (MS) nem data automática: a inclusão de MS é escolha do operador ao aplicar
+      const dataMovSugerida = ehAtivoNoSed
+        ? ''
+        : alSed.dataMovimentacaoCurta || extrairDiaMesCurto(alSed.dataMovimentacao);
       const matchRmAnterior = buscarRmNoAnoAnterior(
         indiceRmAnoAnterior,
         alSed.raLimpo,
@@ -2982,10 +3191,8 @@ export function analisarDiferencasTurmaPiloto(
       );
 
       const partesObs: string[] = [];
-      if (ehAtivoNoSed && dataMovSugerida) {
-        partesObs.push(`MS: ${dataMovSugerida}`);
-      } else if (!ehAtivoNoSed && dataMovSugerida) {
-        const prefixo = alSed.situacaoNormalizada === 'TRAN' ? 'TR' : alSed.situacaoNormalizada;
+      if (!ehAtivoNoSed && dataMovSugerida) {
+        const prefixo = sitSedNormNovo === 'TRAN' ? 'TR' : sitSedNormNovo;
         partesObs.push(`${prefixo}: ${dataMovSugerida}`);
       }
       if (alSed.deficiencia) {
@@ -3004,14 +3211,14 @@ export function analisarDiferencasTurmaPiloto(
         raAtual: '',
         imAtual: '',
         obsAtual: '',
-        situacaoSed: alSed.situacaoNormalizada,
+        situacaoSed: sitSedNormNovo,
         dataMovSedCompleta: alSed.dataMovimentacao,
-        dataMovSedCurta: alSed.dataMovimentacaoCurta,
+        dataMovSedCurta: ehAtivoNoSed ? '' : dataMovSugerida,
         dataNascimentoSed: alSed.dataNascimento,
         raFormatadoSed: alSed.raFormatado,
         deficienciaSed: alSed.deficiencia,
         rmGravar: matchRmAnterior ? matchRmAnterior.rm : '',
-        situacaoGravar: ehAtivoNoSed ? '' : alSed.situacaoNormalizada,
+        situacaoGravar: ehAtivoNoSed ? '' : sitSedNormNovo,
         dataMovGravar: dataMovSugerida,
         dataNascimentoGravar: alSed.dataNascimento,
         raGravar: alSed.raFormatado,
@@ -3021,8 +3228,8 @@ export function analisarDiferencasTurmaPiloto(
         descricaoMudanca: matchRmAnterior
           ? `Aluno novo na turma (N° ${alSed.nr}). RM ${matchRmAnterior.rm} recuperado do ano anterior (${matchRmAnterior.turmaAnterior}) pelo RA.`
           : ehAtivoNoSed
-          ? `Aluno novo matriculado na turma (N° ${alSed.nr}). Informe a data de chegada e o RM.`
-          : `Aluno novo no relatório já com movimentação ${alSed.situacaoNormalizada} em ${alSed.dataMovimentacaoCurta}.`
+          ? `Aluno novo matriculado na turma (N° ${alSed.nr}). Ao aplicar, escolha se deseja incluir matrícula suplementar (MS).`
+          : `Aluno novo no relatório já com movimentação ${sitSedNormNovo} em ${dataMovSugerida}.`
       });
       continue;
     }
@@ -3111,14 +3318,44 @@ export function analisarDiferencasTurmaPiloto(
         ? alSed.raFormatado
         : alPiloto.ra || alSed.raFormatado;
 
+    const sitPilotoNorm = normalizarSituacaoEscolar(
+      alPiloto.situacao || alPiloto.situacaoNormalizada
+    );
+    const sitSedNorm = normalizarSituacaoEscolar(alSed.situacao || alSed.situacaoNormalizada);
+    const dataMovPilotoCurta = extrairDiaMesCurto(
+      alPiloto.dataMovimentacao || alPiloto.dataMovimentacaoCurta || ''
+    );
+    const dataMovSedCurtaEfetiva =
+      sitSedNorm === 'ATIVO'
+        ? ''
+        : alSed.dataMovimentacaoCurta || extrairDiaMesCurto(alSed.dataMovimentacao);
+
     const nascBase = alPiloto.dataNascimento || dadosMergeDup?.dataNascimento || '';
+    const nascPilotoNorm = normalizarDataNascComparacao(alPiloto.dataNascimento);
+    const nascSedNorm = normalizarDataNascComparacao(alSed.dataNascimento);
     const pilotoNascAusente =
-      !normalizarDataNascComparacao(alPiloto.dataNascimento) &&
+      !nascPilotoNorm &&
       Boolean(normalizarDataNascComparacao(alSed.dataNascimento || dadosMergeDup?.dataNascimento));
+    const pilotoNascDivergente = Boolean(
+      nascPilotoNorm && nascSedNorm && nascPilotoNorm !== nascSedNorm
+    );
+    const dataNascimentoSeguroGravar =
+      pilotoNascDivergente && alSed.dataNascimento
+        ? alSed.dataNascimento
+        : nascBase || alSed.dataNascimento;
+
     const pilotoDataMovAusente =
-      alPiloto.situacaoNormalizada !== 'ATIVO' &&
-      !alPiloto.dataMovimentacaoCurta &&
-      Boolean(alSed.dataMovimentacaoCurta);
+      sitPilotoNorm !== 'ATIVO' && !dataMovPilotoCurta && Boolean(dataMovSedCurtaEfetiva);
+    const pilotoDataMovDivergente =
+      sitPilotoNorm !== 'ATIVO' &&
+      sitSedNorm !== 'ATIVO' &&
+      Boolean(dataMovPilotoCurta) &&
+      Boolean(dataMovSedCurtaEfetiva) &&
+      dataMovPilotoCurta !== dataMovSedCurtaEfetiva;
+    const dataMovSeguroGravar =
+      pilotoDataMovAusente || pilotoDataMovDivergente
+        ? dataMovSedCurtaEfetiva
+        : alPiloto.dataMovimentacao;
 
     // Montar motivos cadastrais (Nº, nome incompleto/divergente, RA, nascimento, data mov., dados de duplicata)
     const motivosDados: string[] = [];
@@ -3143,9 +3380,17 @@ export function analisarDiferencasTurmaPiloto(
       motivosDados.push(
         `Nascimento ausente (${alSed.dataNascimento || dadosMergeDup?.dataNascimento})`
       );
+    } else if (pilotoNascDivergente) {
+      motivosDados.push(
+        `Data de nascimento divergente (${alPiloto.dataNascimento} → ${alSed.dataNascimento})`
+      );
     }
     if (pilotoDataMovAusente) {
-      motivosDados.push(`Data de movimentação ausente (${alSed.dataMovimentacaoCurta})`);
+      motivosDados.push(`Data de movimentação ausente (${dataMovSedCurtaEfetiva})`);
+    } else if (pilotoDataMovDivergente) {
+      motivosDados.push(
+        `Data de movimentação divergente (${dataMovPilotoCurta} → ${dataMovSedCurtaEfetiva})`
+      );
     }
     if (rmPreservadoDeDuplicata && dadosMergeDup?.rm) {
       motivosDados.push(`Preservar RM ${dadosMergeDup.rm} da linha duplicada`);
@@ -3158,14 +3403,14 @@ export function analisarDiferencasTurmaPiloto(
     }
 
     // Caso 2: NOVA MOVIMENTAÇÃO ou ALTERAÇÃO DE SITUAÇÃO
-    if (alPiloto.situacaoNormalizada !== alSed.situacaoNormalizada) {
-      const eraAtivo = alPiloto.situacaoNormalizada === 'ATIVO';
-      const virouAtivo = alSed.situacaoNormalizada === 'ATIVO';
+    if (sitPilotoNorm !== sitSedNorm) {
+      const eraAtivo = sitPilotoNorm === 'ATIVO';
+      const virouAtivo = sitSedNorm === 'ATIVO';
       const tipoMudanca = eraAtivo ? 'NOVA_MOVIMENTACAO' : 'ALTERACAO_SITUACAO';
 
       let obsSugerida = obsMescladaSeguro;
-      if (alSed.situacaoNormalizada === 'TRAN' && alSed.dataMovimentacaoCurta) {
-        const tagTr = `TR: ${alSed.dataMovimentacaoCurta}`;
+      if (sitSedNorm === 'TRAN' && dataMovSedCurtaEfetiva) {
+        const tagTr = `TR: ${dataMovSedCurtaEfetiva}`;
         if (!obsSugerida.toUpperCase().includes('TR:')) {
           obsSugerida = obsSugerida ? `${obsSugerida} | ${tagTr}` : tagTr;
         }
@@ -3175,8 +3420,8 @@ export function analisarDiferencasTurmaPiloto(
       }
 
       const descMovBase = eraAtivo
-        ? `Nova movimentação no SED: passou de ATIVO para ${alSed.situacaoNormalizada} em ${alSed.dataMovimentacaoCurta}.`
-        : `Situação alterada no SED: de ${alPiloto.situacaoNormalizada} para ${alSed.situacaoNormalizada} (${alSed.dataMovimentacaoCurta || 'Ativo'}).`;
+        ? `Nova movimentação no SED: passou de ATIVO para ${sitSedNorm} em ${dataMovSedCurtaEfetiva}.`
+        : `Situação alterada no SED: de ${sitPilotoNorm} para ${sitSedNorm} (${dataMovSedCurtaEfetiva || 'Ativo'}).`;
 
       mudancas.push({
         id: `${turmaPiloto.idUnico}::lin-${alPiloto.linhaPlanilha}::mov`,
@@ -3187,22 +3432,23 @@ export function analisarDiferencasTurmaPiloto(
         nome: nomeSeguroGravar,
         nrAtual: alPiloto.nr,
         nomeAtual: alPiloto.nome,
+        dataNascimentoAtual: alPiloto.dataNascimento,
         rmAtual: alPiloto.rm,
         situacaoAtual: alPiloto.situacao || 'ATIVO',
         dataMovAtual: alPiloto.dataMovimentacao,
         raAtual: alPiloto.ra,
         imAtual: alPiloto.direitoImagem,
         obsAtual: alPiloto.observacoes,
-        situacaoSed: alSed.situacaoNormalizada,
+        situacaoSed: sitSedNorm,
         dataMovSedCompleta: alSed.dataMovimentacao,
-        dataMovSedCurta: alSed.dataMovimentacaoCurta,
+        dataMovSedCurta: dataMovSedCurtaEfetiva,
         dataNascimentoSed: alSed.dataNascimento,
         raFormatadoSed: alSed.raFormatado,
         deficienciaSed: alSed.deficiencia,
         rmGravar: rmSeguroGravar,
-        situacaoGravar: virouAtivo ? '' : alSed.situacaoNormalizada,
-        dataMovGravar: virouAtivo ? alPiloto.dataMovimentacao : alSed.dataMovimentacaoCurta,
-        dataNascimentoGravar: nascBase || alSed.dataNascimento,
+        situacaoGravar: virouAtivo ? '' : sitSedNorm,
+        dataMovGravar: virouAtivo ? alPiloto.dataMovimentacao : dataMovSedCurtaEfetiva,
+        dataNascimentoGravar: dataNascimentoSeguroGravar,
         raGravar: raSeguroGravar,
         direitoImagemGravar: imSeguroGravar,
         observacoesGravar: obsSugerida,
@@ -3214,7 +3460,7 @@ export function analisarDiferencasTurmaPiloto(
       continue;
     }
 
-    // Caso 3: Aluno sem RM encontrado na Lista Piloto do ano anterior pelo RA (também aplica ajustes de nome/RA/Nº)
+    // Caso 3: Aluno sem RM encontrado na Lista Piloto do ano anterior pelo RA (também aplica ajustes de nome/RA/Nº/datas)
     if (matchRmExistente) {
       const descRm = `RM ${matchRmExistente.rm} recuperado do ano anterior (${matchRmExistente.turmaAnterior}) pelo RA.`;
       mudancas.push({
@@ -3226,24 +3472,23 @@ export function analisarDiferencasTurmaPiloto(
         nome: nomeSeguroGravar,
         nrAtual: alPiloto.nr,
         nomeAtual: alPiloto.nome,
+        dataNascimentoAtual: alPiloto.dataNascimento,
         rmAtual: '',
         situacaoAtual: alPiloto.situacao || 'ATIVO',
         dataMovAtual: alPiloto.dataMovimentacao,
         raAtual: alPiloto.ra,
         imAtual: alPiloto.direitoImagem,
         obsAtual: alPiloto.observacoes,
-        situacaoSed: alSed.situacaoNormalizada,
+        situacaoSed: sitSedNorm,
         dataMovSedCompleta: alSed.dataMovimentacao,
-        dataMovSedCurta: alSed.dataMovimentacaoCurta,
+        dataMovSedCurta: dataMovSedCurtaEfetiva,
         dataNascimentoSed: alSed.dataNascimento,
         raFormatadoSed: alSed.raFormatado,
         deficienciaSed: alSed.deficiencia,
         rmGravar: matchRmExistente.rm,
         situacaoGravar: alPiloto.situacao,
-        dataMovGravar: pilotoDataMovAusente
-          ? alSed.dataMovimentacaoCurta
-          : alPiloto.dataMovimentacao,
-        dataNascimentoGravar: nascBase || alSed.dataNascimento,
+        dataMovGravar: dataMovSeguroGravar,
+        dataNascimentoGravar: dataNascimentoSeguroGravar,
         raGravar: raSeguroGravar,
         direitoImagemGravar: imSeguroGravar,
         observacoesGravar: obsMescladaSeguro,
@@ -3255,7 +3500,7 @@ export function analisarDiferencasTurmaPiloto(
       continue;
     }
 
-    // Caso 4: Atualização de dados cadastrais (nome incompleto/divergente, Nº divergente, RA, nascimento, dados de duplicata)
+    // Caso 4: Atualização de dados cadastrais (nome, Nº, RA, nascimento, data mov., dados de duplicata)
     if (motivosDados.length > 0) {
       mudancas.push({
         id: `${turmaPiloto.idUnico}::lin-${alPiloto.linhaPlanilha}::dados`,
@@ -3266,24 +3511,23 @@ export function analisarDiferencasTurmaPiloto(
         nome: nomeSeguroGravar,
         nrAtual: alPiloto.nr,
         nomeAtual: alPiloto.nome,
+        dataNascimentoAtual: alPiloto.dataNascimento,
         rmAtual: alPiloto.rm,
         situacaoAtual: alPiloto.situacao || 'ATIVO',
         dataMovAtual: alPiloto.dataMovimentacao,
         raAtual: alPiloto.ra,
         imAtual: alPiloto.direitoImagem,
         obsAtual: alPiloto.observacoes,
-        situacaoSed: alSed.situacaoNormalizada,
+        situacaoSed: sitSedNorm,
         dataMovSedCompleta: alSed.dataMovimentacao,
-        dataMovSedCurta: alSed.dataMovimentacaoCurta,
+        dataMovSedCurta: dataMovSedCurtaEfetiva,
         dataNascimentoSed: alSed.dataNascimento,
         raFormatadoSed: alSed.raFormatado,
         deficienciaSed: alSed.deficiencia,
         rmGravar: rmSeguroGravar,
         situacaoGravar: alPiloto.situacao,
-        dataMovGravar: pilotoDataMovAusente
-          ? alSed.dataMovimentacaoCurta
-          : alPiloto.dataMovimentacao,
-        dataNascimentoGravar: nascBase || alSed.dataNascimento,
+        dataMovGravar: dataMovSeguroGravar,
+        dataNascimentoGravar: dataNascimentoSeguroGravar,
         raGravar: raSeguroGravar,
         direitoImagemGravar: imSeguroGravar,
         observacoesGravar: obsMescladaSeguro,

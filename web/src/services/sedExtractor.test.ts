@@ -1,16 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import {
   agruparItensPorLinhaPdf,
   analisarDiferencasTurmaPiloto,
   compararRelatorioSedComListasPiloto,
   detectarECalibrarColunasTabelaSed,
   extrairAlunosDeLinhasPaginaSed,
+  extrairCodigoCanonicoTurma,
   extrairRelatorioSedDePaginasItens,
+  mapearPareamentoTurmaPiloto,
   normalizarNomeAluno,
   extrairRaBaseLimpo,
   normalizarSituacaoEscolar,
-  extrairDiaMesCurto
+  obterDataHojeCurta,
+  obterRotuloSituacao,
+  extrairDiaMesCurto,
+  prepararMudancasParaGravacaoPiloto
 } from './sedExtractor.ts';
 import type {
   AlunoListaPilotoDrive,
@@ -602,4 +611,950 @@ test('8. Bloqueio de falso pareamento em conflito de nascimento/RA e log sob DEB
   } finally {
     console.debug = origDebug;
   }
+});
+
+test('9. Matrícula Suplementar opcional — Aplicar TODOS de uma sala (sem suplementar vs com suplementar e data), preservando RM/IM/OBS', () => {
+  const turmaSed: TurmaRelatorioSed = {
+    nrClasse: '990000009',
+    turmaSed: '2° ANO A MANHA ANUAL',
+    turmaCodigo: 'FUND_2A',
+    tipoEnsino: 'ENSINO FUNDAMENTAL DE 9 ANOS',
+    sala: '002',
+    anoLetivo: '2027',
+    dataGeracao: '15/02/2027',
+    escola: 'ESCOLA TESTE',
+    resumoTopo: { ativos: 2, transferidos: 1, abandonos: 0, ncom: 0, outros: 0, cadastrados: 3 },
+    alunos: [
+      {
+        serie: '2',
+        nr: 1,
+        nome: 'MARCOS EXEMPLO PEREIRA',
+        nomeNormalizado: 'MARCOS EXEMPLO PEREIRA',
+        ra: '000200000001',
+        raLimpo: '200000001',
+        digRa: '1',
+        raFormatado: '200000001-1',
+        ufRa: 'SP',
+        dataNascimento: '10/01/2019',
+        situacao: 'ATIVO',
+        situacaoNormalizada: 'ATIVO',
+        dataMovimentacao: '01/02/2027',
+        dataMovimentacaoCurta: '',
+        deficiencia: ''
+      },
+      {
+        serie: '2',
+        nr: 2,
+        nome: 'JULIANA TESTE OLIVEIRA',
+        nomeNormalizado: 'JULIANA TESTE OLIVEIRA',
+        ra: '000200000002',
+        raLimpo: '200000002',
+        digRa: '2',
+        raFormatado: '200000002-2',
+        ufRa: 'SP',
+        dataNascimento: '12/04/2019',
+        situacao: 'TRAN',
+        situacaoNormalizada: 'TRAN',
+        dataMovimentacao: '18/03/2027',
+        dataMovimentacaoCurta: '18/03',
+        deficiencia: ''
+      },
+      {
+        serie: '2',
+        nr: 3,
+        nome: 'EDUARDO FICTICIO COSTA',
+        nomeNormalizado: 'EDUARDO FICTICIO COSTA',
+        ra: '000200000003',
+        raLimpo: '200000003',
+        digRa: '3',
+        raFormatado: '200000003-3',
+        ufRa: 'SP',
+        dataNascimento: '20/07/2019',
+        situacao: 'ATIVO',
+        situacaoNormalizada: 'ATIVO',
+        dataMovimentacao: '15/02/2027',
+        dataMovimentacaoCurta: '',
+        deficiencia: 'AUTISTA'
+      }
+    ]
+  };
+
+  const turmaPiloto = criarTurmaPiloto([
+    // Aluno 1 existente com nome cortado e MS antiga que NÃO deve ser tocada
+    criarAlunoPiloto({
+      linhaPlanilha: 5,
+      nr: 1,
+      rm: '5101',
+      nome: 'EXEMPLO PEREIRA',
+      ra: '200000001-1',
+      dataNascimento: '10/01/2019',
+      dataMovimentacao: '10/02',
+      direitoImagem: 'P+UE',
+      observacoes: 'MS: 10/02 | TEG'
+    }),
+    // Aluno 2 existente que agora foi transferido
+    criarAlunoPiloto({
+      linhaPlanilha: 6,
+      nr: 2,
+      rm: '5102',
+      nome: 'JULIANA TESTE OLIVEIRA',
+      ra: '200000002-2',
+      dataNascimento: '12/04/2019',
+      direitoImagem: 'UE',
+      observacoes: 'TIO MARCOS'
+    })
+  ]);
+
+  const analise = analisarDiferencasTurmaPiloto(turmaSed, turmaPiloto, '15/02');
+  assert.equal(analise.mudancas.length, 3);
+
+  // Aluno novo NÃO recebe MS nem data automaticamente na análise
+  const mudNovo = analise.mudancas.find((m) => m.tipo === 'NOVO_ALUNO')!;
+  assert.equal(mudNovo.dataMovGravar, '');
+  assert.equal(mudNovo.observacoesGravar, 'AUTISTA');
+
+  // Cenário A: Aplicar TODOS da sala — "Aplicar somente as correções"
+  const loteSemMs = prepararMudancasParaGravacaoPiloto(analise.mudancas, {
+    incluirMatriculaSuplementar: false
+  });
+  const gravDivSemMs = loteSemMs.find((g) => g.tipo === 'DIVERGENCIA_DADOS')!;
+  const gravMovSemMs = loteSemMs.find((g) => g.tipo === 'NOVA_MOVIMENTACAO')!;
+  const gravNovoSemMs = loteSemMs.find((g) => g.tipo === 'NOVO_ALUNO')!;
+
+  assert.equal(gravDivSemMs.nome, 'MARCOS EXEMPLO PEREIRA');
+  assert.equal(gravDivSemMs.rm, '5101');
+  assert.equal(gravDivSemMs.direitoImagem, 'P+UE');
+  assert.equal(gravDivSemMs.dataMovimentacao, '10/02');
+  assert.equal(gravDivSemMs.observacoes, 'MS: 10/02 | TEG');
+
+  assert.equal(gravMovSemMs.situacao, 'TRAN');
+  assert.equal(gravMovSemMs.dataMovimentacao, '18/03');
+  assert.equal(gravMovSemMs.rm, '5102');
+  assert.equal(gravMovSemMs.direitoImagem, 'UE');
+  assert.match(gravMovSemMs.observacoes, /TIO MARCOS/);
+
+  assert.equal(gravNovoSemMs.nome, 'EDUARDO FICTICIO COSTA');
+  assert.equal(gravNovoSemMs.dataMovimentacao, '');
+  assert.equal(gravNovoSemMs.observacoes, 'AUTISTA');
+
+  // Cenário B: Aplicar TODOS da sala — "Aplicar com matrícula suplementar" (data 15/02 para o lote inteiro)
+  const loteComMs = prepararMudancasParaGravacaoPiloto(analise.mudancas, {
+    incluirMatriculaSuplementar: true,
+    dataMatriculaSuplementar: '15/02'
+  });
+  const gravDivComMs = loteComMs.find((g) => g.tipo === 'DIVERGENCIA_DADOS')!;
+  const gravMovComMs = loteComMs.find((g) => g.tipo === 'NOVA_MOVIMENTACAO')!;
+  const gravNovoComMs = loteComMs.find((g) => g.tipo === 'NOVO_ALUNO')!;
+
+  // Aluno novo recebe Data Mov. e MS: 15/02 preservando a deficiência
+  assert.equal(gravNovoComMs.dataMovimentacao, '15/02');
+  assert.equal(gravNovoComMs.observacoes, 'MS: 15/02 | AUTISTA');
+
+  // Aluno existente com divergência NÃO perde RM/IM/OBS nem tem sua MS antiga sobrescrita pelo lote
+  assert.equal(gravDivComMs.rm, '5101');
+  assert.equal(gravDivComMs.direitoImagem, 'P+UE');
+  assert.equal(gravDivComMs.dataMovimentacao, '10/02');
+  assert.equal(gravDivComMs.observacoes, 'MS: 10/02 | TEG');
+
+  // Aluno transferido mantém data de movimentação do SED, sem MS
+  assert.equal(gravMovComMs.situacao, 'TRAN');
+  assert.equal(gravMovComMs.dataMovimentacao, '18/03');
+  assert.equal(gravMovComMs.observacoes.includes('MS:'), false);
+});
+
+test('10. Matrícula Suplementar opcional — Aplicar UM ALUNO ESPECÍFICO dos dois jeitos (sem e com suplementar + data pré-preenchida)', () => {
+  // Pré-preenchimento da data com hoje (DD/MM)
+  assert.equal(obterDataHojeCurta(new Date(2027, 1, 9)), '09/02');
+
+  const turmaSed: TurmaRelatorioSed = {
+    nrClasse: '990000010',
+    turmaSed: '2° ANO A MANHA ANUAL',
+    turmaCodigo: 'FUND_2A',
+    tipoEnsino: 'ENSINO FUNDAMENTAL DE 9 ANOS',
+    sala: '002',
+    anoLetivo: '2027',
+    dataGeracao: '22/04/2027',
+    escola: 'ESCOLA TESTE',
+    resumoTopo: { ativos: 2, transferidos: 0, abandonos: 0, ncom: 0, outros: 0, cadastrados: 2 },
+    alunos: [
+      {
+        serie: '2',
+        nr: 1,
+        nome: 'ALINE EXEMPLO MENDES',
+        nomeNormalizado: 'ALINE EXEMPLO MENDES',
+        ra: '000200000011',
+        raLimpo: '200000011',
+        digRa: '4',
+        raFormatado: '200000011-4',
+        ufRa: 'SP',
+        dataNascimento: '05/03/2019',
+        situacao: 'ATIVO',
+        situacaoNormalizada: 'ATIVO',
+        dataMovimentacao: '01/02/2027',
+        dataMovimentacaoCurta: '',
+        deficiencia: ''
+      },
+      {
+        serie: '2',
+        nr: 2,
+        nome: 'DANIEL FICTICIO BARROS',
+        nomeNormalizado: 'DANIEL FICTICIO BARROS',
+        ra: '000200000012',
+        raLimpo: '200000012',
+        digRa: '8',
+        raFormatado: '200000012-8',
+        ufRa: 'SP',
+        dataNascimento: '11/09/2019',
+        situacao: 'ATIVO',
+        situacaoNormalizada: 'ATIVO',
+        dataMovimentacao: '22/04/2027',
+        dataMovimentacaoCurta: '',
+        deficiencia: ''
+      }
+    ]
+  };
+
+  const turmaPiloto = criarTurmaPiloto([
+    criarAlunoPiloto({
+      linhaPlanilha: 5,
+      nr: 1,
+      rm: '5201',
+      nome: 'EXEMPLO MENDES',
+      ra: '200000011-4',
+      dataNascimento: '05/03/2019',
+      direitoImagem: 'P',
+      observacoes: 'TEG | TIO CARLOS'
+    })
+  ]);
+
+  const analise = analisarDiferencasTurmaPiloto(turmaSed, turmaPiloto, '');
+  const mudExistente = analise.mudancas.find((m) => m.tipo === 'DIVERGENCIA_DADOS')!;
+  const mudNovo = {
+    ...analise.mudancas.find((m) => m.tipo === 'NOVO_ALUNO')!,
+    rmGravar: '5299',
+    direitoImagemGravar: 'P+UE',
+    observacoesGravar: 'TIO TESTE'
+  };
+
+  // Aluno específico (NOVO_ALUNO): sem MS
+  const [novoSemMs] = prepararMudancasParaGravacaoPiloto([mudNovo], {
+    incluirMatriculaSuplementar: false,
+    aplicarEmExistentesAtivos: true
+  });
+  assert.equal(novoSemMs.dataMovimentacao, '');
+  assert.equal(novoSemMs.observacoes, 'TIO TESTE');
+  assert.equal(novoSemMs.rm, '5299');
+  assert.equal(novoSemMs.direitoImagem, 'P+UE');
+
+  // Aluno específico (NOVO_ALUNO): com MS e data 22/04
+  const [novoComMs] = prepararMudancasParaGravacaoPiloto([mudNovo], {
+    incluirMatriculaSuplementar: true,
+    dataMatriculaSuplementar: '22/04',
+    aplicarEmExistentesAtivos: true
+  });
+  assert.equal(novoComMs.dataMovimentacao, '22/04');
+  assert.equal(novoComMs.observacoes, 'MS: 22/04 | TIO TESTE');
+  assert.equal(novoComMs.rm, '5299');
+  assert.equal(novoComMs.direitoImagem, 'P+UE');
+
+  // Aluno específico (DIVERGENCIA_DADOS): sem MS
+  const [divSemMs] = prepararMudancasParaGravacaoPiloto([mudExistente], {
+    incluirMatriculaSuplementar: false,
+    aplicarEmExistentesAtivos: true
+  });
+  assert.equal(divSemMs.nome, 'ALINE EXEMPLO MENDES');
+  assert.equal(divSemMs.dataMovimentacao, '');
+  assert.equal(divSemMs.observacoes, 'TEG | TIO CARLOS');
+  assert.equal(divSemMs.rm, '5201');
+  assert.equal(divSemMs.direitoImagem, 'P');
+
+  // Aluno específico (DIVERGENCIA_DADOS): com MS e data 22/04
+  const [divComMs] = prepararMudancasParaGravacaoPiloto([mudExistente], {
+    incluirMatriculaSuplementar: true,
+    dataMatriculaSuplementar: '22/04',
+    aplicarEmExistentesAtivos: true
+  });
+  assert.equal(divComMs.nome, 'ALINE EXEMPLO MENDES');
+  assert.equal(divComMs.dataMovimentacao, '22/04');
+  assert.equal(divComMs.observacoes, 'MS: 22/04 | TEG | TIO CARLOS');
+  assert.equal(divComMs.rm, '5201');
+  assert.equal(divComMs.direitoImagem, 'P');
+});
+
+test('11. Data de movimentação divergente em aluno movimentado gera DIVERGENCIA_DADOS selecionada (sem afetar MS de ativo)', () => {
+  const turmaSed: TurmaRelatorioSed = {
+    nrClasse: '990000011',
+    turmaSed: '1° ANO A MANHA ANUAL',
+    turmaCodigo: 'FUND_1A',
+    tipoEnsino: 'ENSINO FUNDAMENTAL DE 9 ANOS',
+    sala: '001',
+    anoLetivo: '2027',
+    dataGeracao: '20/03/2027',
+    escola: 'ESCOLA TESTE',
+    resumoTopo: { ativos: 1, transferidos: 1, abandonos: 0, ncom: 0, outros: 0, cadastrados: 2 },
+    alunos: [
+      {
+        serie: '1',
+        nr: 1,
+        nome: 'TIAGO EXEMPLO LIMA',
+        nomeNormalizado: 'TIAGO EXEMPLO LIMA',
+        ra: '000300000001',
+        raLimpo: '300000001',
+        digRa: '5',
+        raFormatado: '300000001-5',
+        ufRa: 'SP',
+        dataNascimento: '10/03/2020',
+        situacao: 'TRAN',
+        situacaoNormalizada: 'TRAN',
+        dataMovimentacao: '15/03/2027',
+        dataMovimentacaoCurta: '15/03',
+        deficiencia: ''
+      },
+      {
+        serie: '1',
+        nr: 2,
+        nome: 'VITORIA EXEMPLO RAMOS',
+        nomeNormalizado: 'VITORIA EXEMPLO RAMOS',
+        ra: '000300000002',
+        raLimpo: '300000002',
+        digRa: '9',
+        raFormatado: '300000002-9',
+        ufRa: 'SP',
+        dataNascimento: '21/06/2020',
+        situacao: 'ATIVO',
+        situacaoNormalizada: 'ATIVO',
+        dataMovimentacao: '22/12/2027',
+        dataMovimentacaoCurta: '',
+        deficiencia: ''
+      }
+    ]
+  };
+
+  const turmaPiloto = criarTurmaPiloto([
+    criarAlunoPiloto({
+      linhaPlanilha: 5,
+      nr: 1,
+      rm: '6101',
+      nome: 'TIAGO EXEMPLO LIMA',
+      ra: '300000001-5',
+      situacao: 'TRAN',
+      dataMovimentacao: '10/03', // Divergente de 15/03 no SED!
+      dataNascimento: '10/03/2020',
+      direitoImagem: 'UE',
+      observacoes: 'TR: 10/03 | TEG'
+    }),
+    criarAlunoPiloto({
+      linhaPlanilha: 6,
+      nr: 2,
+      rm: '6102',
+      nome: 'VITORIA EXEMPLO RAMOS',
+      ra: '300000002-9',
+      situacao: '',
+      dataMovimentacao: '12/02', // Data de MS da escola em aluno ATIVO — não deve acusar divergência!
+      dataNascimento: '21/06/2020',
+      direitoImagem: 'P+UE',
+      observacoes: 'MS: 12/02'
+    })
+  ]);
+
+  const analise = analisarDiferencasTurmaPiloto(turmaSed, turmaPiloto, '');
+  assert.equal(analise.mudancas.length, 1);
+  const m = analise.mudancas[0];
+  assert.equal(m.tipo, 'DIVERGENCIA_DADOS');
+  assert.equal(m.selecionada, true);
+  assert.equal(m.linhaPlanilha, 5);
+  assert.equal(m.dataMovAtual, '10/03');
+  assert.equal(m.dataMovGravar, '15/03');
+  assert.match(m.descricaoMudanca, /Data de movimentação divergente/i);
+  assert.equal(m.rmGravar, '6101');
+  assert.equal(m.direitoImagemGravar, 'UE');
+  assert.equal(m.observacoesGravar, 'TR: 10/03 | TEG');
+});
+
+test('12. Data de nascimento divergente com RA igual gera DIVERGENCIA_DADOS selecionada sem quebrar pareamento nem duplicar', () => {
+  const turmaSed: TurmaRelatorioSed = {
+    nrClasse: '990000012',
+    turmaSed: '1° ANO A MANHA ANUAL',
+    turmaCodigo: 'FUND_1A',
+    tipoEnsino: 'ENSINO FUNDAMENTAL DE 9 ANOS',
+    sala: '001',
+    anoLetivo: '2027',
+    dataGeracao: '20/03/2027',
+    escola: 'ESCOLA TESTE',
+    resumoTopo: { ativos: 1, transferidos: 0, abandonos: 0, ncom: 0, outros: 0, cadastrados: 1 },
+    alunos: [
+      {
+        serie: '1',
+        nr: 1,
+        nome: 'RENATA EXEMPLO DUARTE',
+        nomeNormalizado: 'RENATA EXEMPLO DUARTE',
+        ra: '000300000301',
+        raLimpo: '300000301',
+        digRa: '4',
+        raFormatado: '300000301-4',
+        ufRa: 'SP',
+        dataNascimento: '05/06/2020',
+        situacao: 'ATIVO',
+        situacaoNormalizada: 'ATIVO',
+        dataMovimentacao: '01/02/2027',
+        dataMovimentacaoCurta: '',
+        deficiencia: ''
+      }
+    ]
+  };
+
+  const turmaPiloto = criarTurmaPiloto([
+    criarAlunoPiloto({
+      linhaPlanilha: 5,
+      nr: 1,
+      rm: '6201',
+      nome: 'RENATA EXEMPLO DUARTE',
+      ra: '300000301-4',
+      dataNascimento: '06/05/2020', // Dia/mês invertido na planilha
+      direitoImagem: 'NÃO',
+      observacoes: 'TIO PEDRO'
+    })
+  ]);
+
+  const analise = analisarDiferencasTurmaPiloto(turmaSed, turmaPiloto, '');
+  assert.equal(analise.extrasNaPiloto.length, 0);
+  assert.equal(analise.mudancas.length, 1);
+
+  const m = analise.mudancas[0];
+  assert.equal(m.tipo, 'DIVERGENCIA_DADOS');
+  assert.equal(m.selecionada, true);
+  assert.equal(m.linhaPlanilha, 5);
+  assert.equal(m.dataNascimentoAtual, '06/05/2020');
+  assert.equal(m.dataNascimentoGravar, '05/06/2020');
+  assert.match(m.descricaoMudanca, /Data de nascimento divergente/i);
+  assert.equal(m.rmGravar, '6201');
+  assert.equal(m.direitoImagemGravar, 'NÃO');
+  assert.equal(m.observacoesGravar, 'TIO PEDRO');
+});
+
+test('13. Mapeamento canônico único de siglas de situação (NC/NCOM, DESI/CEDE, OBITO/OBIT e secundárias) e reimportação limpa', () => {
+  // Aliases canônicos
+  assert.equal(normalizarSituacaoEscolar('NC'), 'NCOM');
+  assert.equal(normalizarSituacaoEscolar('NCOM'), 'NCOM');
+  assert.equal(normalizarSituacaoEscolar('NCON'), 'NCOM');
+  assert.equal(normalizarSituacaoEscolar('NÃO COMPARECIMENTO'), 'NCOM');
+
+  assert.equal(normalizarSituacaoEscolar('DESI'), 'CEDE');
+  assert.equal(normalizarSituacaoEscolar('CEDE'), 'CEDE');
+  assert.equal(normalizarSituacaoEscolar('DESISTÊNCIA'), 'CEDE');
+
+  assert.equal(normalizarSituacaoEscolar('OBITO'), 'OBIT');
+  assert.equal(normalizarSituacaoEscolar('ÓBITO'), 'OBIT');
+  assert.equal(normalizarSituacaoEscolar('OBIT'), 'OBIT');
+  assert.equal(normalizarSituacaoEscolar('FALECIDO'), 'OBIT');
+
+  assert.equal(normalizarSituacaoEscolar('CONCLUÍDO'), 'CONC');
+  assert.equal(normalizarSituacaoEscolar('PROMOVIDO'), 'PROM');
+  assert.equal(normalizarSituacaoEscolar('RETIDO'), 'RETI');
+  assert.equal(normalizarSituacaoEscolar('RECLASSIFICADO'), 'RECL');
+  assert.equal(normalizarSituacaoEscolar('TR'), 'TRAN');
+  assert.equal(normalizarSituacaoEscolar('BAIXA TRANSF'), 'BXTR');
+
+  assert.match(obterRotuloSituacao('OBITO'), /OBIT/);
+  assert.match(obterRotuloSituacao('DESI'), /CEDE/);
+  assert.match(obterRotuloSituacao('NC'), /NCOM/);
+  assert.match(obterRotuloSituacao('CONCLUIDO'), /CONC/);
+
+  // Reimportação limpa: planilha com NC/DESI/OBITO vs SED com NCOM/CEDE/OBIT -> sem alterações
+  const turmaSed: TurmaRelatorioSed = {
+    nrClasse: '990000013',
+    turmaSed: '1° ANO A MANHA ANUAL',
+    turmaCodigo: 'FUND_1A',
+    tipoEnsino: 'ENSINO FUNDAMENTAL DE 9 ANOS',
+    sala: '001',
+    anoLetivo: '2027',
+    dataGeracao: '20/03/2027',
+    escola: 'ESCOLA TESTE',
+    resumoTopo: { ativos: 0, transferidos: 0, abandonos: 0, ncom: 1, outros: 2, cadastrados: 3 },
+    alunos: [
+      {
+        serie: '1',
+        nr: 1,
+        nome: 'ALUNO UM EXEMPLO',
+        nomeNormalizado: 'ALUNO UM EXEMPLO',
+        ra: '000400000001',
+        raLimpo: '400000001',
+        digRa: '1',
+        raFormatado: '400000001-1',
+        ufRa: 'SP',
+        dataNascimento: '01/01/2020',
+        situacao: 'NCOM',
+        situacaoNormalizada: 'NCOM',
+        dataMovimentacao: '10/02/2027',
+        dataMovimentacaoCurta: '10/02',
+        deficiencia: ''
+      },
+      {
+        serie: '1',
+        nr: 2,
+        nome: 'ALUNO DOIS EXEMPLO',
+        nomeNormalizado: 'ALUNO DOIS EXEMPLO',
+        ra: '000400000002',
+        raLimpo: '400000002',
+        digRa: '2',
+        raFormatado: '400000002-2',
+        ufRa: 'SP',
+        dataNascimento: '02/02/2020',
+        situacao: 'CEDE',
+        situacaoNormalizada: 'CEDE',
+        dataMovimentacao: '11/02/2027',
+        dataMovimentacaoCurta: '11/02',
+        deficiencia: ''
+      },
+      {
+        serie: '1',
+        nr: 3,
+        nome: 'ALUNO TRES EXEMPLO',
+        nomeNormalizado: 'ALUNO TRES EXEMPLO',
+        ra: '000400000003',
+        raLimpo: '400000003',
+        digRa: '3',
+        raFormatado: '400000003-3',
+        ufRa: 'SP',
+        dataNascimento: '03/03/2020',
+        situacao: 'OBIT',
+        situacaoNormalizada: 'OBIT',
+        dataMovimentacao: '12/02/2027',
+        dataMovimentacaoCurta: '12/02',
+        deficiencia: ''
+      }
+    ]
+  };
+
+  const turmaPiloto = criarTurmaPiloto([
+    criarAlunoPiloto({
+      linhaPlanilha: 5,
+      nr: 1,
+      nome: 'ALUNO UM EXEMPLO',
+      ra: '400000001-1',
+      dataNascimento: '01/01/2020',
+      situacao: 'NC',
+      dataMovimentacao: '10/02'
+    }),
+    criarAlunoPiloto({
+      linhaPlanilha: 6,
+      nr: 2,
+      nome: 'ALUNO DOIS EXEMPLO',
+      ra: '400000002-2',
+      dataNascimento: '02/02/2020',
+      situacao: 'DESI',
+      dataMovimentacao: '11/02'
+    }),
+    criarAlunoPiloto({
+      linhaPlanilha: 7,
+      nr: 3,
+      nome: 'ALUNO TRES EXEMPLO',
+      ra: '400000003-3',
+      dataNascimento: '03/03/2020',
+      situacao: 'OBITO',
+      dataMovimentacao: '12/02'
+    })
+  ]);
+
+  const comp = compararRelatorioSedComListasPiloto([turmaSed], [turmaPiloto], '');
+  assert.equal(comp[0].statusSala, 'OK_SEM_ALTERACAO');
+  assert.equal(comp[0].mudancas.length, 0);
+});
+
+test('14. Turmas AEE MANHA / AEE TARDE têm código canônico estável mesmo com "ANUAL" e pareiam sem depender de sobreposição de alunos', () => {
+  assert.equal(extrairCodigoCanonicoTurma('AEE MANHA'), 'AEE_MANHA');
+  assert.equal(extrairCodigoCanonicoTurma('AEE MANHÃ ANUAL'), 'AEE_MANHA');
+  assert.equal(extrairCodigoCanonicoTurma('AEE MATUTINO ANUAL'), 'AEE_MANHA');
+  assert.equal(extrairCodigoCanonicoTurma('AEE TARDE'), 'AEE_TARDE');
+  assert.equal(extrairCodigoCanonicoTurma('AEE TARDE ANUAL'), 'AEE_TARDE');
+  assert.equal(extrairCodigoCanonicoTurma('AEE À TARDE'), 'AEE_TARDE');
+  assert.equal(extrairCodigoCanonicoTurma('AEE VESPERTINO ANUAL'), 'AEE_TARDE');
+  assert.equal(extrairCodigoCanonicoTurma('AEE A'), 'AEE_A');
+  assert.equal(extrairCodigoCanonicoTurma('AEE - A MANHA ANUAL'), 'AEE_A');
+
+  const sedAeeManha: TurmaRelatorioSed = {
+    nrClasse: '990000014',
+    turmaSed: 'AEE MANHA ANUAL',
+    turmaCodigo: extrairCodigoCanonicoTurma('AEE MANHA ANUAL'),
+    tipoEnsino: 'ATENDIMENTO EDUCACIONAL ESPECIALIZADO',
+    sala: 'AEE1',
+    anoLetivo: '2027',
+    dataGeracao: '20/03/2027',
+    escola: 'ESCOLA TESTE',
+    resumoTopo: { ativos: 1, transferidos: 0, abandonos: 0, ncom: 0, outros: 0, cadastrados: 1 },
+    alunos: [
+      {
+        serie: 'AEE',
+        nr: 1,
+        nome: 'LUCAS EXEMPLO MANHA',
+        nomeNormalizado: 'LUCAS EXEMPLO MANHA',
+        ra: '000500000001',
+        raLimpo: '500000001',
+        digRa: '1',
+        raFormatado: '500000001-1',
+        ufRa: 'SP',
+        dataNascimento: '10/03/2020',
+        situacao: 'ATIVO',
+        situacaoNormalizada: 'ATIVO',
+        dataMovimentacao: '01/02/2027',
+        dataMovimentacaoCurta: '',
+        deficiencia: 'AUTISTA'
+      }
+    ]
+  };
+  const sedAeeTarde: TurmaRelatorioSed = {
+    ...sedAeeManha,
+    nrClasse: '990000015',
+    turmaSed: 'AEE TARDE ANUAL',
+    turmaCodigo: extrairCodigoCanonicoTurma('AEE TARDE ANUAL'),
+    sala: 'AEE2',
+    alunos: [
+      {
+        ...sedAeeManha.alunos[0],
+        nome: 'SOFIA EXEMPLO TARDE',
+        nomeNormalizado: 'SOFIA EXEMPLO TARDE',
+        ra: '000500000002',
+        raLimpo: '500000002',
+        digRa: '2',
+        raFormatado: '500000002-2'
+      }
+    ]
+  };
+
+  // Planilhas vazias (0% de sobreposição de alunos) — o pareamento precisa funcionar só pelo código canônico!
+  const pilAeeManha: TurmaListaPilotoDrive = {
+    ...criarTurmaPiloto([]),
+    idUnico: 'aee-m::Aba1',
+    planilhaId: 'aee-m',
+    planilhaNome: 'AEE MANHÃ - LISTA PILOTO',
+    turmaCodigo: extrairCodigoCanonicoTurma('AEE MANHÃ - LISTA PILOTO'),
+    turmaExibicao: 'AEE MANHÃ'
+  };
+  const pilAeeTarde: TurmaListaPilotoDrive = {
+    ...criarTurmaPiloto([]),
+    idUnico: 'aee-t::Aba1',
+    planilhaId: 'aee-t',
+    planilhaNome: 'AEE TARDE - LISTA PILOTO',
+    turmaCodigo: extrairCodigoCanonicoTurma('AEE TARDE - LISTA PILOTO'),
+    turmaExibicao: 'AEE TARDE'
+  };
+
+  const comps = compararRelatorioSedComListasPiloto(
+    [sedAeeManha, sedAeeTarde],
+    [pilAeeTarde, pilAeeManha],
+    ''
+  );
+  assert.equal(comps.length, 2);
+  const cManha = comps.find((c) => c.turmaSed?.nrClasse === '990000014')!;
+  const cTarde = comps.find((c) => c.turmaSed?.nrClasse === '990000015')!;
+  assert.equal(cManha.turmaPiloto?.planilhaId, 'aee-m');
+  assert.equal(cTarde.turmaPiloto?.planilhaId, 'aee-t');
+});
+
+test('15. Tabela "Ver Todos os Alunos" (mapearPareamentoTurmaPiloto) cruza por identidade mesmo quando o aluno troca de número de chamada', () => {
+  const turmaSed: TurmaRelatorioSed = {
+    nrClasse: '990000016',
+    turmaSed: '1° ANO A MANHA ANUAL',
+    turmaCodigo: 'FUND_1A',
+    tipoEnsino: 'ENSINO FUNDAMENTAL DE 9 ANOS',
+    sala: '001',
+    anoLetivo: '2027',
+    dataGeracao: '20/03/2027',
+    escola: 'ESCOLA TESTE',
+    resumoTopo: { ativos: 3, transferidos: 0, abandonos: 0, ncom: 0, outros: 0, cadastrados: 3 },
+    alunos: [
+      {
+        serie: '1',
+        nr: 5,
+        nome: 'BRUNO EXEMPLO NOVAES',
+        nomeNormalizado: 'BRUNO EXEMPLO NOVAES',
+        ra: '000600000001',
+        raLimpo: '600000001',
+        digRa: '7',
+        raFormatado: '600000001-7',
+        ufRa: 'SP',
+        dataNascimento: '10/03/2020',
+        situacao: 'ATIVO',
+        situacaoNormalizada: 'ATIVO',
+        dataMovimentacao: '01/02/2027',
+        dataMovimentacaoCurta: '',
+        deficiencia: ''
+      },
+      {
+        serie: '1',
+        nr: 8,
+        nome: 'LARISSA FICTICIA TEIXEIRA',
+        nomeNormalizado: 'LARISSA FICTICIA TEIXEIRA',
+        ra: '',
+        raLimpo: '',
+        digRa: '',
+        raFormatado: '',
+        ufRa: '',
+        dataNascimento: '15/08/2020',
+        situacao: 'ATIVO',
+        situacaoNormalizada: 'ATIVO',
+        dataMovimentacao: '01/02/2027',
+        dataMovimentacaoCurta: '',
+        deficiencia: ''
+      },
+      {
+        serie: '1',
+        nr: 9,
+        nome: 'MATHEUS EXEMPLO CAMPOS',
+        nomeNormalizado: 'MATHEUS EXEMPLO CAMPOS',
+        ra: '',
+        raLimpo: '',
+        digRa: '',
+        raFormatado: '',
+        ufRa: '',
+        dataNascimento: '22/09/2020',
+        situacao: 'ATIVO',
+        situacaoNormalizada: 'ATIVO',
+        dataMovimentacao: '01/02/2027',
+        dataMovimentacaoCurta: '',
+        deficiencia: ''
+      }
+    ]
+  };
+
+  const turmaPiloto = criarTurmaPiloto([
+    // Trocou de número: era N° 2 na Piloto, agora é N° 5 no SED (cruza por RA)
+    criarAlunoPiloto({
+      linhaPlanilha: 5,
+      nr: 2,
+      rm: '7001',
+      nome: 'BRUNO EXEMPLO NOVAES',
+      ra: '600000001-7',
+      dataNascimento: '10/03/2020',
+      direitoImagem: 'P+UE',
+      observacoes: 'TEG'
+    }),
+    // Trocou de número sem RA: era N° 7 na Piloto, agora é N° 8 no SED (cruza por nome completo exato)
+    criarAlunoPiloto({
+      linhaPlanilha: 6,
+      nr: 7,
+      rm: '7002',
+      nome: 'LARISSA FICTICIA TEIXEIRA',
+      ra: '',
+      dataNascimento: '15/08/2020',
+      direitoImagem: 'UE',
+      observacoes: 'TIO CARLOS'
+    }),
+    // Mesmo número mas sem primeiro nome (cruza por N° + sufixo)
+    criarAlunoPiloto({
+      linhaPlanilha: 7,
+      nr: 9,
+      rm: '7003',
+      nome: 'EXEMPLO CAMPOS',
+      ra: '',
+      dataNascimento: '22/09/2020',
+      direitoImagem: 'P',
+      observacoes: '@'
+    })
+  ]);
+
+  const mapa = mapearPareamentoTurmaPiloto(turmaSed, turmaPiloto);
+  assert.equal(mapa.size, 3);
+  assert.equal(mapa.get(0)?.rm, '7001');
+  assert.equal(mapa.get(0)?.nr, 2);
+  assert.equal(mapa.get(1)?.rm, '7002');
+  assert.equal(mapa.get(1)?.nr, 7);
+  assert.equal(mapa.get(2)?.rm, '7003');
+  assert.equal(mapa.get(2)?.nome, 'EXEMPLO CAMPOS');
+});
+
+test('16. Paridade do backend Apps Script (BACK_ListaPiloto.js): sanitização, títulos RA, strip defensivo, RA base, siglas, AEE e mesclagem de duplicata com nome completo', (t) => {
+  const dirAtual = path.dirname(fileURLToPath(import.meta.url));
+  const raizRepo = path.resolve(dirAtual, '..', '..', '..');
+  const candidatos = [
+    path.join(raizRepo, 'apps-script', 'BACK_ListaPiloto.js'),
+    path.join(raizRepo, 'backend-clasp', 'BACK_ListaPiloto.js')
+  ];
+  const caminhoGas = candidatos.find((p) => fs.existsSync(p));
+  if (!caminhoGas) {
+    t.skip('BACK_ListaPiloto.js não presente neste clone (ex.: backend-clasp fora do Git)');
+    return;
+  }
+
+  const codigo = fs.readFileSync(caminhoGas, 'utf8');
+  const celulasGravadas: Record<string, any> = {};
+  const criarRangeMock = (row: number, col: number, numRows = 1, numCols = 1) => ({
+    setNumberFormat: () => {},
+    setValue: (v: any) => {
+      celulasGravadas[`${row}:${col}`] = v;
+    },
+    setValues: () => {},
+    setBackground: () => {},
+    setBackgrounds: () => {},
+    clearContent: () => {},
+    copyTo: () => {},
+    getDisplayValues: () => {
+      const baseMatriz = [
+        ['1° ANO A MANHA', '', '', '', '', '', '', '', ''],
+        ['CLASSE: 1° ANO A', '', '', '', '', '', '', '', ''],
+        ['', '', '', '', '', '', '', '', ''],
+        ['RM', 'N°', 'NOME DO ALUNO', 'SIT.', 'DATA MOV.', 'DATA NASC.', 'RA DO ALUNO', 'IM', 'OBSERVAÇÕES'],
+        ['4501', '1', 'CARLOS\nALBERTO\tEXEMPLO', 'NC', '10/02', '10/03/2020', '000100000001-2 SP', 'P+UE', 'TEG']
+      ];
+      return baseMatriz.slice(row - 1, row - 1 + numRows).map((r) => r.slice(col - 1, col - 1 + numCols));
+    }
+  });
+
+  const mockSheet = {
+    getName: () => 'Aba1',
+    getLastRow: () => 5,
+    getLastColumn: () => 9,
+    getMaxRows: () => 50,
+    getRange: (row: number, col: number, numRows?: number, numCols?: number) =>
+      criarRangeMock(row, col, numRows || 1, numCols || 1)
+  };
+
+  const sandbox: Record<string, any> = {
+    MIME_GOOGLE_SHEETS: 'application/vnd.google-apps.spreadsheet',
+    extrairIdDrive: (x: string) => String(x || '').trim(),
+    DriveApp: {
+      getFileById: () => ({
+        getName: () => '1° ANO A MANHA',
+        getMimeType: () => 'application/vnd.google-apps.spreadsheet'
+      })
+    },
+    SpreadsheetApp: {
+      openById: () => ({
+        getSheetByName: () => mockSheet,
+        getSheets: () => [mockSheet]
+      }),
+      CopyPasteType: { PASTE_FORMAT: 'PASTE_FORMAT' }
+    }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(codigo, sandbox);
+
+  // 1) Sanitização de \r\n\t no nome ao ler + variações de título RA ("RA DO ALUNO") + sigla canônica ("NC" -> "NCOM")
+  const turmaLida = sandbox.extrairDadosAbaListaPiloto_(
+    mockSheet,
+    {
+      id: 'sheet-1',
+      nome: 'AEE MANHA ANUAL - LISTA PILOTO',
+      url: 'https://docs.google.com/spreadsheets/d/sheet-1',
+      mimeType: 'application/vnd.google-apps.spreadsheet'
+    },
+    false
+  );
+  assert.equal(turmaLida.turmaCodigo, 'AEE_MANHA');
+  assert.equal(turmaLida.alunos.length, 1);
+  assert.equal(turmaLida.alunos[0].nome, 'CARLOS ALBERTO EXEMPLO');
+  assert.equal(turmaLida.alunos[0].raLimpo, '100000001');
+  assert.equal(turmaLida.alunos[0].situacaoNormalizada, 'NCOM');
+
+  // 2) Variações do título da coluna RA
+  for (const tituloRa of ['RA', 'R.A', 'R.A.', 'N. RA', 'NUM RA', 'RA ALUNO', 'RA DO ALUNO', 'REGISTRO DO ALUNO']) {
+    const cab = sandbox.localizarCabecalhoListaPiloto_([
+      ['RM', 'Nº', 'NOME', 'SIT.', 'DATA MOV.', 'NASC.', tituloRa, 'IM', 'OBS']
+    ]);
+    assert.ok(cab, `Cabeçalho deveria ser reconhecido para "${tituloRa}"`);
+    assert.equal(cab.colunas.ra, 6, `Coluna RA deveria ser índice 6 para "${tituloRa}"`);
+  }
+
+  // 3) Extração de RA base e dígito com -, –, /, espaço e UFs diversas
+  assert.equal(sandbox.extrairRaBaseLimpoPiloto_('00012345678-9 SP'), '12345678');
+  assert.equal(sandbox.extrairRaBaseLimpoPiloto_('00012345678–X MG'), '12345678');
+  assert.equal(sandbox.extrairRaBaseLimpoPiloto_('00012345678/7 RJ'), '12345678');
+  assert.equal(sandbox.extrairRaBaseLimpoPiloto_('00012345678 5 SP'), '12345678');
+  assert.equal(sandbox.extrairDigitoRaPiloto_('00012345678-X MG'), 'X');
+  assert.equal(sandbox.extrairDigitoRaPiloto_('00012345678/7 RJ'), '7');
+
+  // 4) Siglas de situação canônicas e AEE MANHA/TARDE com "ANUAL"
+  assert.equal(sandbox.normalizarSituacaoPiloto_('NC'), 'NCOM');
+  assert.equal(sandbox.normalizarSituacaoPiloto_('DESI'), 'CEDE');
+  assert.equal(sandbox.normalizarSituacaoPiloto_('OBITO'), 'OBIT');
+  assert.equal(sandbox.normalizarSituacaoPiloto_('CONCLUIDO'), 'CONC');
+  assert.equal(sandbox.normalizarSituacaoPiloto_('PROMOVIDO'), 'PROM');
+  assert.equal(sandbox.normalizarSituacaoPiloto_('RETIDO'), 'RETI');
+  assert.equal(sandbox.normalizarSituacaoPiloto_('RECLASSIFICADO'), 'RECL');
+  assert.equal(sandbox.extrairCodigoCanonicoTurmaPiloto_('AEE MANHA ANUAL', ''), 'AEE_MANHA');
+  assert.equal(sandbox.extrairCodigoCanonicoTurmaPiloto_('AEE TARDE ANUAL', ''), 'AEE_TARDE');
+  assert.equal(sandbox.extrairCodigoCanonicoTurmaPiloto_('AEE À TARDE', ''), 'AEE_TARDE');
+
+  // 5) Strip defensivo de RA embutido na escrita (mesmo quando ra já está preenchido) + sem MS quando dataMovimentacao === ''
+  sandbox.aplicarAtualizacoesEmUmaPlanilhaListaPiloto_({
+    planilhaId: 'sheet-1',
+    nomeAba: 'Aba1',
+    reorganizarPorNr: false,
+    mudancas: [
+      {
+        tipo: 'NOVO_ALUNO',
+        nr: 2,
+        nome: 'MARIANA\nEXEMPLO  000200000099-5 SP',
+        rm: '4599',
+        situacao: '',
+        dataMovimentacao: '',
+        dataNascimento: '01/05/2020',
+        ra: '200000099-5',
+        direitoImagem: 'P+UE',
+        observacoes: 'TEG'
+      }
+    ]
+  });
+  assert.equal(celulasGravadas['6:3'], 'MARIANA EXEMPLO');
+  assert.equal(celulasGravadas['6:7'], '200000099-5');
+  assert.equal(celulasGravadas['6:5'], undefined); // Data Mov. não é tocada para ativo sem MS
+  assert.equal(celulasGravadas['6:9'], 'TEG');
+
+  // 6) mesclarRegistrosDuplicadosPiloto_ prioriza o nome mais completo quando uma duplicata estiver cortada
+  const dupCortada = {
+    linhaOriginal: 5,
+    rm: '4501',
+    nr: 1,
+    nome: 'CLARA EXEMPLO SILVA',
+    nomeNorm: 'CLARA EXEMPLO SILVA',
+    situacao: '',
+    dataMov: '',
+    nascimento: '10/03/2020',
+    ra: '100000001',
+    raLimpo: '100000001',
+    im: 'P+UE',
+    observacoes: 'TEG',
+    extrasCols: []
+  };
+  const dupCompleta = {
+    linhaOriginal: 12,
+    rm: '',
+    nr: 15,
+    nome: 'MARIA CLARA EXEMPLO SILVA',
+    nomeNorm: 'MARIA CLARA EXEMPLO SILVA',
+    situacao: '',
+    dataMov: '',
+    nascimento: '10/03/2020',
+    ra: '100000001-2',
+    raLimpo: '100000001',
+    im: '',
+    observacoes: 'TIO CARLOS',
+    extrasCols: []
+  };
+
+  // Mesmo quando o registro prioritário (base, N° 1) tem o nome cortado e extra está marcado como removido
+  const mescladoA = sandbox.mesclarRegistrosDuplicadosPiloto_(
+    dupCortada,
+    dupCompleta,
+    { '100000001': 1 },
+    {},
+    true
+  );
+  assert.equal(mescladoA.nome, 'MARIA CLARA EXEMPLO SILVA');
+  assert.equal(mescladoA.rm, '4501');
+  assert.equal(mescladoA.im, 'P+UE');
+  assert.equal(mescladoA.ra, '100000001-2');
+  assert.equal(mescladoA.observacoes, 'TEG | TIO CARLOS');
+
+  // E na ordem inversa (base completa, extra cortada) mantém o nome completo
+  const mescladoB = sandbox.mesclarRegistrosDuplicadosPiloto_(
+    dupCompleta,
+    dupCortada,
+    { '100000001': 1 },
+    {},
+    false
+  );
+  assert.equal(mescladoB.nome, 'MARIA CLARA EXEMPLO SILVA');
+  assert.equal(mescladoB.rm, '4501');
+  assert.equal(mescladoB.im, 'P+UE');
 });

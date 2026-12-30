@@ -49,10 +49,14 @@ import {
   extrairDiaMesCurto,
   extrairListaPilotoDeArquivoPdfLocal,
   extrairRelatorioSedDeArquivoPdf,
+  mapearPareamentoTurmaPiloto,
   normalizarNomeAluno,
+  normalizarSituacaoEscolar,
+  obterDataHojeCurta,
   obterNomeTurmaDaPlanilha,
   obterRotuloSituacao,
-  separarNomeERaEmbutido
+  OpcoesAplicacaoPiloto,
+  prepararMudancasParaGravacaoPiloto
 } from '../services/sedExtractor';
 import {
   ComparacaoTurmaPiloto,
@@ -277,12 +281,6 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
   const [carregandoSed, setCarregandoSed] = useState<boolean>(false);
   const [erroSed, setErroSed] = useState<string>('');
 
-  // Data de chegada padrão para alunos novos (DD/MM)
-  const [dataChegadaPadrao, setDataChegadaPadrao] = useState<string>(() => {
-    const hoje = new Date();
-    return `${('0' + hoje.getDate()).slice(-2)}/${('0' + (hoje.getMonth() + 1)).slice(-2)}`;
-  });
-
   // Estado das comparações e edições manuais antes de aplicar
   const [comparacoes, setComparacoes] = useState<ComparacaoTurmaPiloto[]>([]);
   const [filtroStatusSala, setFiltroStatusSala] = useState<
@@ -326,7 +324,19 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
 
   // Estado de gravação nas planilhas do Google Sheets
   const [salvandoTurmaId, setSalvandoTurmaId] = useState<string | null>(null);
+  const [salvandoMudancaId, setSalvandoMudancaId] = useState<string | null>(null);
   const [salvandoTodas, setSalvandoTodas] = useState<boolean>(false);
+  const [modalAplicacaoMs, setModalAplicacaoMs] = useState<{
+    escopo: 'ALUNO' | 'SALA' | 'TODAS';
+    titulo: string;
+    subtitulo: string;
+    qtdMudancas: number;
+    qtdAtivosElegiveisMs: number;
+    modo: 'SOMENTE_CORRECOES' | 'COM_MATRICULA_SUPLEMENTAR';
+    dataMs: string;
+    comp?: ComparacaoTurmaPiloto;
+    mudancaUnica?: MudancaDetectadaPiloto;
+  } | null>(null);
   const [mensagemSucesso, setMensagemSucesso] = useState<string>('');
   const [copiadoTexto, setCopiadoTexto] = useState<string>('');
 
@@ -341,7 +351,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
         ...t,
         turmaExibicao: nomeDaPlanilha || t.planilhaNome || t.turmaExibicao,
         turmaCodigo:
-          codigoDaPlanilha && /^(FUND_|PRE_|AEE_)/.test(codigoDaPlanilha)
+          codigoDaPlanilha && /^(FUND_|PRE_|AEE(?:_|$))/.test(codigoDaPlanilha)
             ? codigoDaPlanilha
             : t.turmaCodigo
       };
@@ -389,7 +399,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
       const resultado = compararRelatorioSedComListasPiloto(
         turmasSed,
         turmasPiloto,
-        dataChegadaPadrao
+        ''
       );
       setComparacoes(resultado);
       const temComAlteracao = resultado.some((c) => c.statusSala === 'COM_ALTERACOES');
@@ -570,10 +580,6 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
       setTurmasSed(extraido.turmas);
       setDataRelatorioSed(extraido.dataGeracaoRelatorio);
       setEscolaSed(extraido.escolaNome);
-      if (extraido.dataGeracaoRelatorio) {
-        const diaMes = extrairDiaMesCurto(extraido.dataGeracaoRelatorio);
-        if (diaMes) setDataChegadaPadrao(diaMes);
-      }
       if (currentSubTab !== 'conferencia') {
         setSubTab('conferencia');
       }
@@ -652,32 +658,6 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
     );
   }
 
-  function aplicarDataChegadaATodosNovos(novaData: string) {
-    setDataChegadaPadrao(novaData);
-    setComparacoes((prev) =>
-      prev.map((comp) => ({
-        ...comp,
-        mudancas: comp.mudancas.map((m) => {
-          if (m.tipo !== 'NOVO_ALUNO' || (m.situacaoGravar && m.situacaoGravar !== 'ATIVO')) {
-            return m;
-          }
-          const obsResto = String(m.observacoesGravar || '')
-            .replace(/^MS:\s*[^|]*(\|\s*)?/i, '')
-            .trim();
-          return {
-            ...m,
-            dataMovGravar: novaData,
-            observacoesGravar: novaData
-              ? obsResto
-                ? `MS: ${novaData} | ${obsResto}`
-                : `MS: ${novaData}`
-              : obsResto
-          };
-        })
-      }))
-    );
-  }
-
   function alternarRemocaoExtraPiloto(
     idComparacao: string,
     idExtra: string,
@@ -711,7 +691,187 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
     return { mapaNrSedPorRa, mapaNrSedPorNome };
   }
 
-  async function salvarAtualizacoesDaSalaNoSheets(comp: ComparacaoTurmaPiloto) {
+  function contarAtivosElegiveisMs(
+    mudancas: MudancaDetectadaPiloto[],
+    incluirExistentes: boolean
+  ): number {
+    return mudancas.filter((m) => {
+      const ehAtivo =
+        !m.situacaoGravar || normalizarSituacaoEscolar(m.situacaoGravar) === 'ATIVO';
+      return ehAtivo && (incluirExistentes || m.tipo === 'NOVO_ALUNO');
+    }).length;
+  }
+
+  function solicitarAplicacaoAlunoEspecifico(
+    comp: ComparacaoTurmaPiloto,
+    mudanca: MudancaDetectadaPiloto
+  ) {
+    if (!comp.turmaPiloto || !comp.turmaPiloto.planilhaId) {
+      alert(
+        'Esta Lista Piloto foi carregada apenas via PDF local. Para atualizar automaticamente, conecte a pasta do Google Drive com as planilhas Google Sheets.'
+      );
+      return;
+    }
+    setModalAplicacaoMs({
+      escopo: 'ALUNO',
+      titulo: 'Aplicar alteração do aluno',
+      subtitulo: `${comp.nomeExibicao} • N° ${mudanca.nr} • ${mudanca.nome}`,
+      qtdMudancas: 1,
+      qtdAtivosElegiveisMs: contarAtivosElegiveisMs([mudanca], true),
+      modo: 'SOMENTE_CORRECOES',
+      dataMs: obterDataHojeCurta(),
+      comp,
+      mudancaUnica: mudanca
+    });
+  }
+
+  function solicitarAplicacaoDaSala(comp: ComparacaoTurmaPiloto) {
+    if (!comp.turmaPiloto || !comp.turmaPiloto.planilhaId) {
+      alert(
+        'Esta Lista Piloto foi carregada apenas via PDF local. Para atualizar automaticamente, conecte a pasta do Google Drive com as planilhas Google Sheets.'
+      );
+      return;
+    }
+
+    const selecionadas = comp.mudancas.filter((m) => m.selecionada);
+    const linhasRemover = (comp.extrasNaPiloto || [])
+      .filter((e) => e.selecionadaParaRemover)
+      .map((e) => e.linhaPlanilha);
+    const precisaOrganizar = Boolean(comp.foraDeOrdemOuComEspacos || linhasRemover.length > 0);
+
+    if (!selecionadas.length && !precisaOrganizar) {
+      alert('Selecione ao menos uma alteração para aplicar na planilha.');
+      return;
+    }
+
+    if (!selecionadas.length) {
+      void salvarAtualizacoesDaSalaNoSheets(comp, { incluirMatriculaSuplementar: false });
+      return;
+    }
+
+    setModalAplicacaoMs({
+      escopo: 'SALA',
+      titulo: `Aplicar correções da sala — ${comp.nomeExibicao}`,
+      subtitulo: `${selecionadas.length} alteração(ões) selecionada(s) nesta sala. A escolha abaixo vale para todo o lote da sala.`,
+      qtdMudancas: selecionadas.length,
+      qtdAtivosElegiveisMs: contarAtivosElegiveisMs(selecionadas, false),
+      modo: 'SOMENTE_CORRECOES',
+      dataMs: obterDataHojeCurta(),
+      comp
+    });
+  }
+
+  function solicitarAplicacaoTodasAsSalas() {
+    const compsSelecionadas = comparacoes.filter((c) => {
+      if (!c.turmaPiloto?.planilhaId || !c.turmaPiloto.editavelNoSheets) return false;
+      const temMudancas = c.mudancas.some((m) => m.selecionada);
+      const temExtrasRemover = (c.extrasNaPiloto || []).some((e) => e.selecionadaParaRemover);
+      return temMudancas || temExtrasRemover || c.foraDeOrdemOuComEspacos;
+    });
+
+    if (!compsSelecionadas.length) {
+      alert('Nenhuma alteração pendente selecionada em planilhas do Google Sheets.');
+      return;
+    }
+
+    const todasMudancasSel = compsSelecionadas.flatMap((c) =>
+      c.mudancas.filter((m) => m.selecionada)
+    );
+
+    if (!todasMudancasSel.length) {
+      void salvarTodasAsSalasPendentesNoSheets({ incluirMatriculaSuplementar: false });
+      return;
+    }
+
+    setModalAplicacaoMs({
+      escopo: 'TODAS',
+      titulo: 'Aplicar correções em todas as salas pendentes',
+      subtitulo: `${todasMudancasSel.length} alteração(ões) em ${compsSelecionadas.length} sala(s). A escolha abaixo vale para o lote inteiro, sem perguntar aluno por aluno.`,
+      qtdMudancas: todasMudancasSel.length,
+      qtdAtivosElegiveisMs: contarAtivosElegiveisMs(todasMudancasSel, false),
+      modo: 'SOMENTE_CORRECOES',
+      dataMs: obterDataHojeCurta()
+    });
+  }
+
+  async function confirmarModalAplicacaoMs() {
+    if (!modalAplicacaoMs) return;
+    const incluirMs = modalAplicacaoMs.modo === 'COM_MATRICULA_SUPLEMENTAR';
+    const dataMsCurta = extrairDiaMesCurto(modalAplicacaoMs.dataMs.trim());
+
+    if (incluirMs && !/^\d{2}\/\d{2}$/.test(dataMsCurta)) {
+      alert('Informe uma data válida para a matrícula suplementar no formato DD/MM.');
+      return;
+    }
+
+    const opcoes: OpcoesAplicacaoPiloto = {
+      incluirMatriculaSuplementar: incluirMs,
+      dataMatriculaSuplementar: incluirMs ? dataMsCurta : '',
+      aplicarEmExistentesAtivos: modalAplicacaoMs.escopo === 'ALUNO'
+    };
+    const contexto = modalAplicacaoMs;
+    setModalAplicacaoMs(null);
+
+    if (contexto.escopo === 'ALUNO' && contexto.comp && contexto.mudancaUnica) {
+      await salvarMudancaIndividualNoSheets(contexto.comp, contexto.mudancaUnica, opcoes);
+    } else if (contexto.escopo === 'SALA' && contexto.comp) {
+      await salvarAtualizacoesDaSalaNoSheets(contexto.comp, opcoes);
+    } else if (contexto.escopo === 'TODAS') {
+      await salvarTodasAsSalasPendentesNoSheets(opcoes);
+    }
+  }
+
+  async function salvarMudancaIndividualNoSheets(
+    comp: ComparacaoTurmaPiloto,
+    mudanca: MudancaDetectadaPiloto,
+    opcoes: OpcoesAplicacaoPiloto
+  ) {
+    if (!comp.turmaPiloto || !comp.turmaPiloto.planilhaId) return;
+
+    const { mapaNrSedPorRa, mapaNrSedPorNome } = montarMapasNrSed(comp);
+    const mudancasPreparadas = prepararMudancasParaGravacaoPiloto([mudanca], opcoes);
+
+    setSalvandoMudancaId(mudanca.id);
+    setMensagemSucesso('');
+    try {
+      const resp = await gasApi.aplicarAtualizacoesListaPiloto({
+        atualizacoesPorTurma: [
+          {
+            planilhaId: comp.turmaPiloto.planilhaId,
+            nomeAba: comp.turmaPiloto.nomeAba,
+            turmaExibicao: comp.nomeExibicao,
+            reorganizarPorNr: Boolean(comp.turmaSed),
+            linhasRemover: [],
+            mapaNrSedPorRa,
+            mapaNrSedPorNome,
+            mudancas: mudancasPreparadas
+          }
+        ]
+      });
+
+      if (resp?.erros?.length) {
+        throw new Error(resp.erros.join('\n'));
+      }
+
+      const gravada = mudancasPreparadas[0];
+      const modoTexto = opcoes.incluirMatriculaSuplementar
+        ? `com matrícula suplementar (${opcoes.dataMatriculaSuplementar})`
+        : 'somente correções';
+      setMensagemSucesso(
+        `Aluno "${gravada.nome}" aplicado em "${comp.turmaPiloto.planilhaNome}" (${modoTexto})!`
+      );
+      await carregarListasPilotoDoDrive(false, { blocking: true });
+    } catch (err: any) {
+      alert('Erro ao aplicar alteração do aluno: ' + (err?.message || String(err)));
+    } finally {
+      setSalvandoMudancaId(null);
+    }
+  }
+
+  async function salvarAtualizacoesDaSalaNoSheets(
+    comp: ComparacaoTurmaPiloto,
+    opcoes: OpcoesAplicacaoPiloto = { incluirMatriculaSuplementar: false }
+  ) {
     if (!comp.turmaPiloto || !comp.turmaPiloto.planilhaId) {
       alert(
         'Esta Lista Piloto foi carregada apenas via PDF local. Para atualizar automaticamente, conecte a pasta do Google Drive com as planilhas Google Sheets.'
@@ -731,6 +891,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
     }
 
     const { mapaNrSedPorRa, mapaNrSedPorNome } = montarMapasNrSed(comp);
+    const mudancasPreparadas = prepararMudancasParaGravacaoPiloto(selecionadas, opcoes);
 
     setSalvandoTurmaId(comp.idComparacao);
     setMensagemSucesso('');
@@ -745,25 +906,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
             linhasRemover,
             mapaNrSedPorRa,
             mapaNrSedPorNome,
-            mudancas: selecionadas.map((m) => {
-              const limpo = separarNomeERaEmbutido({
-                nomeBruto: m.nome,
-                raBruto: m.raGravar
-              });
-              return {
-                tipo: m.tipo,
-                linhaPlanilha: m.linhaPlanilha,
-                nr: m.nr,
-                nome: limpo.nome || m.nome,
-                rm: m.rmGravar,
-                situacao: m.situacaoGravar,
-                dataMovimentacao: m.dataMovGravar,
-                dataNascimento: m.dataNascimentoGravar || limpo.dataNascimento,
-                ra: m.raGravar || limpo.raFormatado,
-                direitoImagem: m.direitoImagemGravar,
-                observacoes: m.observacoesGravar
-              };
-            })
+            mudancas: mudancasPreparadas
           }
         ]
       });
@@ -773,7 +916,13 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
       }
 
       const detalhesAcao: string[] = [];
-      if (selecionadas.length > 0) detalhesAcao.push(`${selecionadas.length} registro(s) atualizado(s)`);
+      if (selecionadas.length > 0) {
+        detalhesAcao.push(
+          opcoes.incluirMatriculaSuplementar
+            ? `${selecionadas.length} registro(s) atualizado(s) com MS ${opcoes.dataMatriculaSuplementar}`
+            : `${selecionadas.length} registro(s) atualizado(s) (somente correções)`
+        );
+      }
       if (linhasRemover.length > 0) detalhesAcao.push(`${linhasRemover.length} linha(s) excedente(s)/duplicada(s) limpa(s)`);
       detalhesAcao.push('lista organizada por N°');
 
@@ -788,7 +937,9 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
     }
   }
 
-  async function salvarTodasAsSalasPendentesNoSheets() {
+  async function salvarTodasAsSalasPendentesNoSheets(
+    opcoes: OpcoesAplicacaoPiloto = { incluirMatriculaSuplementar: false }
+  ) {
     const lotes = comparacoes
       .filter((c) => {
         if (!c.turmaPiloto?.planilhaId || !c.turmaPiloto.editavelNoSheets) return false;
@@ -798,6 +949,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
       })
       .map((c) => {
         const { mapaNrSedPorRa, mapaNrSedPorNome } = montarMapasNrSed(c);
+        const selecionadas = c.mudancas.filter((m) => m.selecionada);
         return {
           planilhaId: c.turmaPiloto!.planilhaId,
           nomeAba: c.turmaPiloto!.nomeAba,
@@ -808,27 +960,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
             .map((e) => e.linhaPlanilha),
           mapaNrSedPorRa,
           mapaNrSedPorNome,
-          mudancas: c.mudancas
-            .filter((m) => m.selecionada)
-            .map((m) => {
-              const limpo = separarNomeERaEmbutido({
-                nomeBruto: m.nome,
-                raBruto: m.raGravar
-              });
-              return {
-                tipo: m.tipo,
-                linhaPlanilha: m.linhaPlanilha,
-                nr: m.nr,
-                nome: limpo.nome || m.nome,
-                rm: m.rmGravar,
-                situacao: m.situacaoGravar,
-                dataMovimentacao: m.dataMovGravar,
-                dataNascimento: m.dataNascimentoGravar || limpo.dataNascimento,
-                ra: m.raGravar || limpo.raFormatado,
-                direitoImagem: m.direitoImagemGravar,
-                observacoes: m.observacoesGravar
-              };
-            })
+          mudancas: prepararMudancasParaGravacaoPiloto(selecionadas, opcoes)
         };
       });
 
@@ -846,8 +978,11 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
       if (resp?.erros?.length) {
         alert('Algumas turmas apresentaram aviso:\n' + resp.erros.join('\n'));
       }
+      const modoTexto = opcoes.incluirMatriculaSuplementar
+        ? `com matrícula suplementar (${opcoes.dataMatriculaSuplementar})`
+        : 'somente correções';
       setMensagemSucesso(
-        `Atualização em lote concluída! ${lotes.length} Lista(s) Piloto atualizada(s) no Google Drive.`
+        `Atualização em lote concluída (${modoTexto})! ${lotes.length} Lista(s) Piloto atualizada(s) no Google Drive.`
       );
       await carregarListasPilotoDoDrive(false, { blocking: true });
     } catch (err: any) {
@@ -1016,7 +1151,13 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
         // 1. Filtro por Ano / Série (ex: Todos do 1º Ano, Pré-Escola, AEE)
         if (filtroAnoSerie !== 'TODOS') {
           if (filtroAnoSerie === 'PRE' && !item.turmaCodigo.startsWith('PRE_')) return false;
-          if (filtroAnoSerie === 'AEE' && !item.turmaCodigo.startsWith('AEE_')) return false;
+          if (
+            filtroAnoSerie === 'AEE' &&
+            item.turmaCodigo !== 'AEE' &&
+            !item.turmaCodigo.startsWith('AEE_')
+          ) {
+            return false;
+          }
           if (
             filtroAnoSerie.startsWith('FUND_') &&
             !item.turmaCodigo.startsWith(filtroAnoSerie)
@@ -1171,7 +1312,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
 
         {resumo.totalSelecionadasParaGravar > 0 && (
           <button
-            onClick={salvarTodasAsSalasPendentesNoSheets}
+            onClick={solicitarAplicacaoTodasAsSalas}
             disabled={salvandoTodas}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition disabled:opacity-50"
           >
@@ -1301,17 +1442,12 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                     </h2>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] font-medium text-slate-500">Chegada (MS):</span>
-                    <input
-                      type="text"
-                      value={dataChegadaPadrao}
-                      onChange={(e) => aplicarDataChegadaATodosNovos(e.target.value)}
-                      placeholder="DD/MM"
-                      className="w-16 px-2 py-1 text-xs font-bold text-center rounded-md border border-slate-300 focus:border-indigo-600 outline-none"
-                      title="Data padrão para alunos novos ativos (DD/MM)"
-                    />
-                  </div>
+                  <span
+                    className="text-[11px] font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md"
+                    title="Ao aplicar uma sala ou um aluno específico, você escolhe se deseja incluir matrícula suplementar (MS) e a data."
+                  >
+                    MS opcional ao aplicar
+                  </span>
                 </div>
 
                 <label className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg border border-dashed border-indigo-300 hover:border-indigo-500 bg-indigo-50/30 hover:bg-indigo-50/70 transition cursor-pointer">
@@ -1711,7 +1847,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
 
                             {comp.turmaPiloto?.planilhaId && totalAcoesSala > 0 && (
                               <button
-                                onClick={() => salvarAtualizacoesDaSalaNoSheets(comp)}
+                                onClick={() => solicitarAplicacaoDaSala(comp)}
                                 disabled={salvandoTurmaId === comp.idComparacao}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition disabled:opacity-50"
                               >
@@ -1833,6 +1969,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                                   <th className="py-2 px-2 w-24">Data Mov.</th>
                                   <th className="py-2 px-2 w-40">IM</th>
                                   <th className="py-2 px-2.5 min-w-[260px]">Observações</th>
+                                  <th className="py-2 px-2 text-center w-24">Ação</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-200 text-xs">
@@ -1948,7 +2085,21 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                                           )}
                                         <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 mt-0.5">
                                           <span>
-                                            Nasc: <strong>{m.dataNascimentoSed}</strong>
+                                            Nasc:{' '}
+                                            {m.dataNascimentoAtual &&
+                                            m.dataNascimentoAtual !== m.dataNascimentoGravar ? (
+                                              <>
+                                                <span className="line-through text-slate-400">
+                                                  {m.dataNascimentoAtual}
+                                                </span>{' '}
+                                                →{' '}
+                                                <strong className="text-amber-900">
+                                                  {m.dataNascimentoGravar}
+                                                </strong>
+                                              </>
+                                            ) : (
+                                              <strong>{m.dataNascimentoSed}</strong>
+                                            )}
                                           </span>
                                           <span className="inline-flex items-center gap-1">
                                             RA: <strong>{m.raFormatadoSed}</strong>
@@ -2109,6 +2260,31 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                                           })}
                                         </div>
                                       </td>
+                                      <td className="py-3 px-2 text-center align-middle">
+                                        {comp.turmaPiloto?.planilhaId ? (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              solicitarAplicacaoAlunoEspecifico(comp, m)
+                                            }
+                                            disabled={
+                                              salvandoMudancaId === m.id ||
+                                              salvandoTurmaId === comp.idComparacao
+                                            }
+                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition cursor-pointer disabled:opacity-50"
+                                            title="Aplicar somente este aluno com opção de matrícula suplementar"
+                                          >
+                                            {salvandoMudancaId === m.id ? (
+                                              <Loader2 className="w-3 h-3 animate-spin" />
+                                            ) : (
+                                              <Save className="w-3 h-3" />
+                                            )}
+                                            Aplicar
+                                          </button>
+                                        ) : (
+                                          <span className="text-[10px] text-slate-400">—</span>
+                                        )}
+                                      </td>
                                     </tr>
                                   );
                                 })}
@@ -2118,7 +2294,12 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                         )}
 
                         {/* Expansão Opcional: Lista Completa da Turma */}
-                        {turmaExpandidaCompleta === comp.idComparacao && (
+                        {turmaExpandidaCompleta === comp.idComparacao && (() => {
+                          const mapaPareamento = mapearPareamentoTurmaPiloto(
+                            comp.turmaSed,
+                            comp.turmaPiloto
+                          );
+                          return (
                           <div className="p-4 bg-slate-50 border-t border-slate-200 space-y-3">
                             <div className="flex items-center justify-between">
                               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
@@ -2141,7 +2322,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                                 <thead className="bg-slate-100 text-slate-600 font-bold sticky top-0">
                                   <tr>
                                     <th className="py-2 px-3 w-16">RM</th>
-                                    <th className="py-2 px-2 w-12 text-center">N°</th>
+                                    <th className="py-2 px-2 w-16 text-center">N°</th>
                                     <th className="py-2 px-3">Nome do Aluno</th>
                                     <th className="py-2 px-2 text-center">Sit. Piloto</th>
                                     <th className="py-2 px-2 text-center">Data Mov. Piloto</th>
@@ -2153,31 +2334,47 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
-                                  {(comp.turmaSed?.alunos || []).map((alSed) => {
-                                    const alPil = comp.turmaPiloto?.alunos.find(
-                                      (p) =>
-                                        p.nr === alSed.nr &&
-                                        (p.raLimpo === alSed.raLimpo ||
-                                          p.nomeNormalizado === alSed.nomeNormalizado)
+                                  {(comp.turmaSed?.alunos || []).map((alSed, idxSed) => {
+                                    const alPil = mapaPareamento.get(idxSed);
+                                    const sitPil = alPil
+                                      ? normalizarSituacaoEscolar(
+                                          alPil.situacao || alPil.situacaoNormalizada
+                                        )
+                                      : '';
+                                    const sitSed = normalizarSituacaoEscolar(
+                                      alSed.situacao || alSed.situacaoNormalizada
                                     );
                                     const mudou =
                                       !alPil ||
-                                      alPil.situacaoNormalizada !== alSed.situacaoNormalizada;
+                                      sitPil !== sitSed ||
+                                      alPil.nr !== alSed.nr ||
+                                      normalizarNomeAluno(alPil.nome) !== alSed.nomeNormalizado;
 
                                     return (
                                       <tr
-                                        key={alSed.nr}
+                                        key={`${alSed.nr}-${alSed.raLimpo || idxSed}`}
                                         className={
                                           mudou
                                             ? 'bg-amber-50 font-semibold'
-                                            : alSed.situacaoNormalizada !== 'ATIVO'
+                                            : sitSed !== 'ATIVO'
                                             ? 'bg-slate-50/80 text-slate-600'
                                             : ''
                                         }
                                       >
                                         <td className="py-1.5 px-3">{alPil?.rm || '—'}</td>
                                         <td className="py-1.5 px-2 text-center font-bold">
-                                          {alSed.nr}
+                                          {alPil && alPil.nr !== alSed.nr ? (
+                                            <span
+                                              title={`N° na planilha: ${alPil.nr} → N° no SED: ${alSed.nr}`}
+                                            >
+                                              {alSed.nr}{' '}
+                                              <span className="text-[10px] font-medium text-amber-800">
+                                                (Pil. {alPil.nr})
+                                              </span>
+                                            </span>
+                                          ) : (
+                                            alSed.nr
+                                          )}
                                         </td>
                                         <td className="py-1.5 px-3">{alSed.nome}</td>
                                         <td className="py-1.5 px-2 text-center">
@@ -2187,7 +2384,7 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                                           {alPil?.dataMovimentacao || '—'}
                                         </td>
                                         <td className="py-1.5 px-2 text-center font-bold">
-                                          {alSed.situacaoNormalizada}
+                                          {sitSed}
                                         </td>
                                         <td className="py-1.5 px-2 text-center">
                                           {alSed.dataMovimentacaoCurta || '—'}
@@ -2208,7 +2405,8 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
                               </table>
                             </div>
                           </div>
-                        )}
+                          );
+                        })()}
                       </div>
                     );
                   })
@@ -3046,17 +3244,16 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-3">
-              <label className="text-xs font-semibold text-slate-700">
-                Data Padrão de Chegada (MS):
-              </label>
-              <input
-                type="text"
-                value={dataChegadaPadrao}
-                onChange={(e) => aplicarDataChegadaATodosNovos(e.target.value)}
-                placeholder="DD/MM"
-                className="w-24 px-2.5 py-1.5 text-xs font-bold text-center rounded-lg border border-slate-300"
-              />
+            <div className="pt-3 border-t border-slate-100 space-y-1">
+              <div className="text-xs font-semibold text-slate-700">
+                Matrícula Suplementar (MS) opcional na aplicação
+              </div>
+              <p className="text-xs text-slate-500">
+                Ao aplicar alterações de uma sala ou de um aluno específico, o sistema pergunta se
+                deseja <strong>Aplicar somente as correções</strong> ou{' '}
+                <strong>Aplicar com matrícula suplementar</strong> (com data editável
+                pré-preenchida com hoje), preservando sempre RM, direito de imagem e observações.
+              </p>
             </div>
           </div>
 
@@ -3174,6 +3371,143 @@ export const ListaPilotoSedView: React.FC<ListaPilotoSedViewProps> = ({
           {avisosPiloto.map((av, idx) => (
             <div key={idx}>• {av}</div>
           ))}
+        </div>
+      )}
+
+      {/* Modal de Escolha: Somente Correções vs Com Matrícula Suplementar */}
+      {modalAplicacaoMs && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3 bg-slate-50/70">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">
+                  {modalAplicacaoMs.titulo}
+                </h3>
+                <p className="text-xs text-slate-600 mt-0.5">{modalAplicacaoMs.subtitulo}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalAplicacaoMs(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 cursor-pointer"
+                aria-label="Fechar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3">
+              <label
+                className={`flex items-start gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition ${
+                  modalAplicacaoMs.modo === 'SOMENTE_CORRECOES'
+                    ? 'border-indigo-600 bg-indigo-50/60'
+                    : 'border-slate-200 hover:border-slate-300 bg-white'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="modoAplicacaoMs"
+                  checked={modalAplicacaoMs.modo === 'SOMENTE_CORRECOES'}
+                  onChange={() =>
+                    setModalAplicacaoMs((prev) =>
+                      prev ? { ...prev, modo: 'SOMENTE_CORRECOES' } : null
+                    )
+                  }
+                  className="mt-1 w-4 h-4 text-indigo-600"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-sm font-bold text-slate-900">
+                    Aplicar somente as correções
+                  </div>
+                  <p className="text-xs text-slate-600">
+                    Atualiza nome, número, RA, nascimento, movimentações e dados divergentes{' '}
+                    <strong>sem incluir matrícula suplementar (MS)</strong> nem alterar sua data.
+                    RM, direito de imagem e observações são sempre preservados.
+                  </p>
+                </div>
+              </label>
+
+              <label
+                className={`flex items-start gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition ${
+                  modalAplicacaoMs.modo === 'COM_MATRICULA_SUPLEMENTAR'
+                    ? 'border-emerald-600 bg-emerald-50/60'
+                    : 'border-slate-200 hover:border-slate-300 bg-white'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="modoAplicacaoMs"
+                  checked={modalAplicacaoMs.modo === 'COM_MATRICULA_SUPLEMENTAR'}
+                  onChange={() =>
+                    setModalAplicacaoMs((prev) =>
+                      prev ? { ...prev, modo: 'COM_MATRICULA_SUPLEMENTAR' } : null
+                    )
+                  }
+                  className="mt-1 w-4 h-4 text-emerald-600"
+                />
+                <div className="flex-1 space-y-2">
+                  <div className="space-y-0.5">
+                    <div className="text-sm font-bold text-slate-900">
+                      Aplicar com matrícula suplementar
+                    </div>
+                    <p className="text-xs text-slate-600">
+                      {modalAplicacaoMs.escopo === 'ALUNO' ? (
+                        <>
+                          Grava a data informada em <strong>Data Mov.</strong> e registra{' '}
+                          <strong>MS: DD/MM</strong> nas observações deste aluno ativo (
+                          {modalAplicacaoMs.qtdAtivosElegiveisMs} elegível), preservando RM, direito
+                          de imagem e demais observações.
+                        </>
+                      ) : (
+                        <>
+                          Grava a data informada em <strong>Data Mov.</strong> e registra{' '}
+                          <strong>MS: DD/MM</strong> nas observações dos alunos novos ativos (
+                          {modalAplicacaoMs.qtdAtivosElegiveisMs} aluno(s) novo(s) ativo(s)),
+                          preservando RM, direito de imagem e observações dos demais alunos.
+                        </>
+                      )}
+                    </p>
+                  </div>
+
+                  {modalAplicacaoMs.modo === 'COM_MATRICULA_SUPLEMENTAR' && (
+                    <div className="pt-1 flex items-center gap-2">
+                      <span className="text-xs font-bold text-emerald-900">
+                        Data da matrícula suplementar:
+                      </span>
+                      <input
+                        type="text"
+                        value={modalAplicacaoMs.dataMs}
+                        onChange={(e) =>
+                          setModalAplicacaoMs((prev) =>
+                            prev ? { ...prev, dataMs: e.target.value } : null
+                          )
+                        }
+                        placeholder="DD/MM"
+                        className="w-24 px-2.5 py-1.5 rounded-lg border border-emerald-400 bg-white text-xs font-bold text-center text-slate-900 focus:border-emerald-600 outline-none"
+                      />
+                    </div>
+                  )}
+                </div>
+              </label>
+            </div>
+
+            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setModalAplicacaoMs(null)}
+                className="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmarModalAplicacaoMs}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                Confirmar e Aplicar
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
